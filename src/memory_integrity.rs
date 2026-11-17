@@ -1,6 +1,6 @@
 use crate::db::init_database;
 use crate::get_db_path;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -141,7 +141,7 @@ pub fn detect_prompt_injection(text: &str) -> Vec<String> {
 pub fn audit_all_memory(project_name: &str) -> Result<MemoryAuditReport> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     let mut total_scanned = 0;
     let mut tampered_count = 0;
@@ -254,7 +254,7 @@ pub fn audit_all_memory(project_name: &str) -> Result<MemoryAuditReport> {
 pub fn rehash_project_memory(project_name: &str) -> Result<usize> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     let mut updated = 0;
 

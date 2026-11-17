@@ -1,7 +1,7 @@
 use crate::db::init_database;
 use crate::get_db_path;
 use chrono::Utc;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Result};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -23,16 +23,17 @@ pub fn log_decision(
 ) -> Result<String> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
 
     let id = Uuid::new_v4().to_string();
     let timestamp = Utc::now().to_rfc3339();
 
-    conn.execute(
-        "INSERT INTO pattern_memory (id, project_name, pattern_type, description, code_snippet, outcome, occurrences, timestamp)
-         VALUES (?1, ?2, 'refactor_decision', ?3, ?4, ?5, 1, ?6)",
-        params![id, project_name, decision_text, symbol_or_file, rationale, timestamp],
-    )?;
+    crate::db::retry_db_write(&db_path, 5, |conn| {
+        conn.execute(
+            "INSERT INTO pattern_memory (id, project_name, pattern_type, description, code_snippet, outcome, occurrences, timestamp)
+             VALUES (?1, ?2, 'refactor_decision', ?3, ?4, ?5, 1, ?6)",
+            params![id, project_name, decision_text, symbol_or_file, rationale, timestamp],
+        )
+    })?;
 
     Ok(id)
 }
@@ -40,7 +41,7 @@ pub fn log_decision(
 pub fn get_decisions(project_name: &str, symbol_or_file: &str) -> Result<Vec<RefactorDecision>> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     let mut stmt = conn.prepare(
         "SELECT id, project_name, description, code_snippet, outcome, timestamp

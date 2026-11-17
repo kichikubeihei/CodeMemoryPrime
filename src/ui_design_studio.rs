@@ -1,6 +1,6 @@
 use crate::db::init_database;
 use crate::get_db_path;
-use rusqlite::{params, Connection};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -46,15 +46,16 @@ pub fn store_design_pattern(
 ) -> Result<String, String> {
     let db_path = get_db_path();
     init_database(&db_path).map_err(|e| e.to_string())?;
-    let conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
 
     let id = Uuid::new_v4().to_string();
 
-    conn.execute(
-        "INSERT INTO design_memory (id, project_name, category, title, css_tokens, inspiration_url, rules_json)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![id, project_name, category, title, css_tokens, inspiration_url, rules_json],
-    ).map_err(|e| e.to_string())?;
+    crate::db::retry_db_write(&db_path, 5, |conn| {
+        conn.execute(
+            "INSERT INTO design_memory (id, project_name, category, title, css_tokens, inspiration_url, rules_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![id, project_name, category, title, css_tokens, inspiration_url, rules_json],
+        )
+    }).map_err(|e| e.to_string())?;
 
     Ok(id)
 }
@@ -62,7 +63,7 @@ pub fn store_design_pattern(
 pub fn query_design_patterns(project_name: &str, category: Option<&str>) -> Result<Vec<DesignPattern>, String> {
     let db_path = get_db_path();
     init_database(&db_path).map_err(|e| e.to_string())?;
-    let conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
+    let conn = crate::db::open_db(&db_path).map_err(|e| e.to_string())?;
 
     let mut patterns = Vec::new();
 
@@ -126,16 +127,17 @@ pub fn store_ui_component(
 ) -> Result<String, String> {
     let db_path = get_db_path();
     init_database(&db_path).map_err(|e| e.to_string())?;
-    let conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
 
     let audit = audit_svelte_a11y_cls(svelte_template);
     let id = Uuid::new_v4().to_string();
 
-    conn.execute(
-        "INSERT INTO ui_components (id, project_name, component_name, category, svelte_template, props_schema, a11y_score)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![id, project_name, component_name, category, svelte_template, props_schema, audit.score],
-    ).map_err(|e| e.to_string())?;
+    crate::db::retry_db_write(&db_path, 5, |conn| {
+        conn.execute(
+            "INSERT INTO ui_components (id, project_name, component_name, category, svelte_template, props_schema, a11y_score)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![id, project_name, component_name, category, svelte_template, props_schema, audit.score],
+        )
+    }).map_err(|e| e.to_string())?;
 
     Ok(id)
 }
@@ -143,7 +145,7 @@ pub fn store_ui_component(
 pub fn query_ui_components(project_name: &str, category: Option<&str>) -> Result<Vec<UiComponentPrimitive>, String> {
     let db_path = get_db_path();
     init_database(&db_path).map_err(|e| e.to_string())?;
-    let conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
+    let conn = crate::db::open_db(&db_path).map_err(|e| e.to_string())?;
 
     let mut list = Vec::new();
 

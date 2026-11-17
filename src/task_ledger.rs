@@ -1,7 +1,7 @@
 use crate::db::init_database;
 use crate::get_db_path;
 use crate::memory_integrity::compute_hmac_signature;
-use rusqlite::{params, Connection};
+use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::process::Command;
 use uuid::Uuid;
@@ -45,7 +45,6 @@ pub fn lock_task_gates(
 ) -> Result<Vec<TaskGateStatus>, String> {
     let db_path = get_db_path();
     init_database(&db_path).map_err(|e| e.to_string())?;
-    let conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
 
     let timestamp = chrono::Utc::now().to_rfc3339();
     let mut locked_gates = Vec::new();
@@ -69,21 +68,23 @@ pub fn lock_task_gates(
             timestamp: timestamp.clone(),
         };
 
-        conn.execute(
-            "INSERT OR REPLACE INTO task_ledger (id, project_name, task_name, gate_name, command, expected_exit_code, passed, execution_output, hmac_signature, timestamp)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9)",
-            params![
-                id,
-                project_name,
-                task_name,
-                input.gate_name,
-                input.command,
-                expected_code,
-                "Pending Verification",
-                hmac,
-                timestamp
-            ],
-        ).map_err(|e| e.to_string())?;
+        crate::db::retry_db_write(&db_path, 5, |conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO task_ledger (id, project_name, task_name, gate_name, command, expected_exit_code, passed, execution_output, hmac_signature, timestamp)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7, ?8, ?9)",
+                params![
+                    id,
+                    project_name,
+                    task_name,
+                    input.gate_name,
+                    input.command,
+                    expected_code,
+                    "Pending Verification",
+                    hmac,
+                    timestamp
+                ],
+            )
+        }).map_err(|e| e.to_string())?;
 
         locked_gates.push(status);
     }
@@ -95,14 +96,14 @@ pub fn lock_task_gates(
 pub fn verify_gate_completion(project_name: &str, gate_id: &str) -> Result<TaskGateStatus, String> {
     let db_path = get_db_path();
     init_database(&db_path).map_err(|e| e.to_string())?;
-    let conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
 
-    let mut stmt = conn
-        .prepare("SELECT task_name, gate_name, command, expected_exit_code FROM task_ledger WHERE id = ?1 AND project_name = ?2")
-        .map_err(|e| e.to_string())?;
+    let (task_name, gate_name, command, expected_code) = {
+        let conn = crate::db::open_db(&db_path).map_err(|e| e.to_string())?;
+        let mut stmt = conn
+            .prepare("SELECT task_name, gate_name, command, expected_exit_code FROM task_ledger WHERE id = ?1 AND project_name = ?2")
+            .map_err(|e| e.to_string())?;
 
-    let row = stmt
-        .query_row(params![gate_id, project_name], |r| {
+        stmt.query_row(params![gate_id, project_name], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
@@ -110,9 +111,8 @@ pub fn verify_gate_completion(project_name: &str, gate_id: &str) -> Result<TaskG
                 r.get::<_, i32>(3)?,
             ))
         })
-        .map_err(|e| format!("Gate ID '{}' not found: {}", gate_id, e))?;
-
-    let (task_name, gate_name, command, expected_code) = row;
+        .map_err(|e| format!("Gate ID '{}' not found: {}", gate_id, e))?
+    };
 
     let (shell, flag) = if cfg!(target_os = "windows") {
         ("cmd", "/C")
@@ -141,10 +141,12 @@ pub fn verify_gate_completion(project_name: &str, gate_id: &str) -> Result<TaskG
 
     let pass_flag = if passed { 1 } else { 0 };
 
-    conn.execute(
-        "UPDATE task_ledger SET passed = ?1, execution_output = ?2, hmac_signature = ?3, timestamp = ?4 WHERE id = ?5",
-        params![pass_flag, bounded_logs, hmac, timestamp, gate_id],
-    ).map_err(|e| e.to_string())?;
+    crate::db::retry_db_write(&db_path, 5, |conn| {
+        conn.execute(
+            "UPDATE task_ledger SET passed = ?1, execution_output = ?2, hmac_signature = ?3, timestamp = ?4 WHERE id = ?5",
+            params![pass_flag, bounded_logs, hmac, timestamp, gate_id],
+        )
+    }).map_err(|e| e.to_string())?;
 
     Ok(TaskGateStatus {
         id: gate_id.to_string(),
@@ -164,7 +166,7 @@ pub fn verify_gate_completion(project_name: &str, gate_id: &str) -> Result<TaskG
 pub fn get_task_ledger_status(project_name: &str) -> Result<TaskLedgerSummary, String> {
     let db_path = get_db_path();
     init_database(&db_path).map_err(|e| e.to_string())?;
-    let conn = Connection::open(&db_path).map_err(|e| e.to_string())?;
+    let conn = crate::db::open_db(&db_path).map_err(|e| e.to_string())?;
 
     let mut stmt = conn
         .prepare("SELECT id, task_name, gate_name, command, expected_exit_code, passed, execution_output, hmac_signature, timestamp FROM task_ledger WHERE project_name = ?1 OR ?1 = 'all'")

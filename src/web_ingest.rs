@@ -1,7 +1,7 @@
 use crate::db::init_database;
 use crate::get_db_path;
 use reqwest::Client;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::time::Duration;
@@ -21,7 +21,7 @@ pub struct WebIngestSummary {
 pub fn ingest_url(url: &str, project_name: &str) -> Result<WebIngestSummary> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()

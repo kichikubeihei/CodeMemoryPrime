@@ -1,6 +1,6 @@
 use crate::db::init_database;
 use crate::get_db_path;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Result};
 use std::path::Path;
 use std::process::Command;
 
@@ -16,7 +16,7 @@ pub struct GitReindexSummary {
 pub fn reindex_git_changes(repo_path: &str, project_name: &str) -> Result<GitReindexSummary> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     let output = match Command::new("git")
         .arg("-C")

@@ -1,6 +1,6 @@
 use crate::db::init_database;
 use crate::get_db_path;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -14,7 +14,7 @@ pub struct PruneSummary {
 pub fn clean_stale_context(repo_path: &str, project_name: &str) -> Result<PruneSummary> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     // Fetch all distinct file paths indexed for this project
     let mut stmt = conn.prepare(

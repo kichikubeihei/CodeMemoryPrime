@@ -88,6 +88,26 @@ Most AI coding setups burn through hundreds of thousands of invisible tokens due
 
 ---
 
+## 🥊 Competitive Analysis: CodeMemoryPrime vs. RepoMesh vs. Project Atlas vs. Seraph
+
+How does CodeMemoryPrime compare to competing repository context tools and AI mesh architectures?
+
+| Architectural Dimension | RepoMesh (`repomesh.app`) | Project Atlas (`ignitesolutions`) | Seraph Prime (ACOS) | **CodeMemoryPrime Core (`cmp`)** |
+| :--- | :---: | :---: | :---: | :---: |
+| **Primary Engine & Architecture** | Closed / Remote Service | Python CLI + Markdown Files | Bespoke In-House Node Setup | **Bare-Metal Rust + Bundled SQLite FTS5** |
+| **Token Quota Reduction** | ~20% fewer tokens | N/A (Reads full markdown files) | High (Local inference offload) | **🔥 70% – 85% Net Savings (81.4% avg)** |
+| **Codebase Navigation & Symbols** | Remote GitHub Indexing | File-diff lists in `project-atlas/`| Offline Docs / RAG files | **Sub-10ms Tree-sitter AST + Recursive CTEs** |
+| **MCP Tool Schema Overhead** | Standard (10k–15k tokens/turn) | Skill-specific | Shell / script based | **4-Pillar Consolidation (~1,500 tokens/turn)** |
+| **Proactive Bug & Dead-End Blocking**| ❌ None (Rediscovery only) | ❌ None | ⚠️ Manual markdown notes | **✅ Failure Vault (Blocks repeated regressions)** |
+| **Algorithmic Knowledge Base** | ❌ None | ❌ None | ⚠️ General RAG | **✅ Grimoire Algorithmica (<2ms verified spells)**|
+| **Task & Compiler Exit-Code Gates**| ❌ None | ⚠️ Markdown `evidence.md` | ✅ Verifiable Captures (7.8k) | **✅ HMAC-SHA256 Task Gates (`lock_task_gates`)** |
+| **Cryptographic Memory Integrity** | ❌ None | ❌ None | ⚠️ Audit scripts | **✅ Merkle Tree Roots & HMAC Tamper Detection** |
+| **100% Offline-First Sovereignty** | ❌ Cloud / Remote Dependent | ✅ Local Filesystem | ✅ Private Local Mesh | **✅ 100% Offline SQLite (Zero Cloud Deps)** |
+| **1-Command Universal Installation**| Dedicated installer | Manual skill & python setup | Bespoke multi-machine | **`curl \| bash` & `cmp install --all`** |
+| **Supported Assistants** | Cursor / Claude Code | Claude Code only | Custom environment | **Claude Desktop, Cursor, Windsurf, VS Code, Antigravity** |
+
+---
+
 ## 🏛️ The 4 Consolidated Pillars & Capabilities
 
 ### 1. `cmp_search` — Codebase Navigation, Complexity Radar & Web Ingestion

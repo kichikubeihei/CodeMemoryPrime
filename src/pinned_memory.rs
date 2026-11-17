@@ -1,7 +1,7 @@
 use crate::db::init_database;
 use crate::get_db_path;
 use chrono::Utc;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Result};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -17,16 +17,17 @@ pub struct PinnedFact {
 pub fn pin_fact(project_name: &str, fact_description: &str, category: &str) -> Result<String> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
 
     let id = Uuid::new_v4().to_string();
     let timestamp = Utc::now().to_rfc3339();
 
-    conn.execute(
-        "INSERT INTO pattern_memory (id, project_name, pattern_type, description, code_snippet, outcome, occurrences, timestamp)
-         VALUES (?1, ?2, 'pinned_fact', ?3, ?4, 'pinned', 1, ?5)",
-        params![id, project_name, fact_description, category, timestamp],
-    )?;
+    crate::db::retry_db_write(&db_path, 5, |conn| {
+        conn.execute(
+            "INSERT INTO pattern_memory (id, project_name, pattern_type, description, code_snippet, outcome, occurrences, timestamp)
+             VALUES (?1, ?2, 'pinned_fact', ?3, ?4, 'pinned', 1, ?5)",
+            params![id, project_name, fact_description, category, timestamp],
+        )
+    })?;
 
     Ok(id)
 }
@@ -34,7 +35,7 @@ pub fn pin_fact(project_name: &str, fact_description: &str, category: &str) -> R
 pub fn get_pinned_facts(project_name: &str) -> Result<Vec<PinnedFact>> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     // Increment read count and update last_accessed timestamp
     let now_str = Utc::now().to_rfc3339();
@@ -70,12 +71,12 @@ pub fn get_pinned_facts(project_name: &str) -> Result<Vec<PinnedFact>> {
 
 pub fn unpin_fact(fact_id: &str) -> Result<bool> {
     let db_path = get_db_path();
-    let conn = Connection::open(&db_path)?;
-
-    let count = conn.execute(
-        "DELETE FROM pattern_memory WHERE id = ?1 AND pattern_type = 'pinned_fact'",
-        params![fact_id],
-    )?;
+    let count = crate::db::retry_db_write(&db_path, 5, |conn| {
+        conn.execute(
+            "DELETE FROM pattern_memory WHERE id = ?1 AND pattern_type = 'pinned_fact'",
+            params![fact_id],
+        )
+    })?;
 
     Ok(count > 0)
 }
@@ -93,7 +94,7 @@ pub struct PruneSummary {
 pub fn prune_unused_memory_facts(project_name: &str) -> Result<PruneSummary> {
     let db_path = get_db_path();
     init_database(&db_path)?;
-    let conn = Connection::open(&db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     // Prune superseded decisions
     let superseded_count = conn.execute(
