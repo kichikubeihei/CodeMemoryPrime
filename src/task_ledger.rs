@@ -44,7 +44,7 @@ pub fn lock_task_gates(
     gates: Vec<TaskGateInput>,
 ) -> Result<Vec<TaskGateStatus>, String> {
     let db_path = get_db_path();
-    init_database(&db_path).map_err(|e| e.to_string())?;
+    let _ = init_database(&db_path);
 
     let timestamp = chrono::Utc::now().to_rfc3339();
     let mut locked_gates = Vec::new();
@@ -95,7 +95,7 @@ pub fn lock_task_gates(
 /// Executes gate command natively in Rust, verifies exit code, and signs gate completion with HMAC-SHA256 signature
 pub fn verify_gate_completion(project_name: &str, gate_id: &str) -> Result<TaskGateStatus, String> {
     let db_path = get_db_path();
-    init_database(&db_path).map_err(|e| e.to_string())?;
+    let _ = init_database(&db_path);
 
     let (task_name, gate_name, command, expected_code) = {
         let conn = crate::db::open_db(&db_path).map_err(|e| e.to_string())?;
@@ -165,7 +165,7 @@ pub fn verify_gate_completion(project_name: &str, gate_id: &str) -> Result<TaskG
 /// Retrieves the status of all task gates for a project
 pub fn get_task_ledger_status(project_name: &str) -> Result<TaskLedgerSummary, String> {
     let db_path = get_db_path();
-    init_database(&db_path).map_err(|e| e.to_string())?;
+    let _ = init_database(&db_path);
     let conn = crate::db::open_db(&db_path).map_err(|e| e.to_string())?;
 
     let mut stmt = conn

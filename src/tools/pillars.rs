@@ -50,8 +50,9 @@ pub fn list_schemas() -> Vec<Value> {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "action": { "type": "string", "enum": ["search", "find_by_file", "trace_routes", "complexity_radar", "file_metrics"], "description": "Search action (default: 'search')." },
+                    "action": { "type": "string", "enum": ["search", "find_by_file", "trace_routes", "complexity_radar", "file_metrics", "reverse_block", "find_usages", "get_callers", "get_references", "get_dependents"], "description": "Search action (default: 'search'). 'reverse_block' / 'find_usages' retrieves all incoming references in O(1) time grouped by callers, references, and dependents without bloated graph dumps." },
                     "query": { "type": "string", "description": "Search term, function name, struct, file path, or web documentation URL." },
+                    "target_symbol": { "type": "string", "description": "Target function, struct, or module symbol for reverse-edge lookups (defaults to query)." },
                     "project_name": { "type": "string", "description": "Active project identifier." },
                     "target_file": { "type": "string", "description": "Optional specific file to retrieve architectural history or metrics for." },
                     "url_to_ingest": { "type": "string", "description": "Optional web URL to ingest into SQLite memory." },
@@ -238,7 +239,75 @@ fn handle_cmp_search(params: &Value, rt: &Runtime) -> String {
     if action == "trace_routes" {
         let repo_path = params.get("target_file").or_else(|| params.get("repo_path")).and_then(|s| s.as_str()).unwrap_or(".");
         let report = crate::route_tracer::scan_workspace_routes(repo_path);
+        let db_path = get_db_path();
+        if let Ok(conn) = crate::db::open_db(&db_path) {
+            let _ = crate::route_tracer::sync_boundaries_to_knowledge_graph(&conn, project, &report);
+        }
         return serde_json::to_string(&report).unwrap_or_default();
+    }
+
+    if action == "reverse_block" || action == "find_usages" || action == "get_callers" || action == "get_references" || action == "get_dependents" {
+        let target = params.get("target_symbol")
+            .or_else(|| params.get("query"))
+            .and_then(|s| s.as_str())
+            .unwrap_or("");
+        let db_path = get_db_path();
+        if let Ok(conn) = crate::db::open_db(&db_path) {
+            let rev_block = match crate::knowledge_graph::query_reverse_block(&conn, project, target) {
+                Ok(Some(block)) => block,
+                Ok(None) => return json!({
+                    "status": "not_found",
+                    "pillar": "cmp_search",
+                    "action": action,
+                    "target_symbol": target,
+                    "message": format!("No symbol matching '{}' found in project knowledge graph.", target)
+                }).to_string(),
+                Err(e) => return json!({ "status": "error", "error": e.to_string() }).to_string(),
+            };
+
+            if action == "get_callers" {
+                return json!({
+                    "status": "success",
+                    "pillar": "cmp_search",
+                    "action": "get_callers",
+                    "target_symbol": target,
+                    "callers_count": rev_block.callers.len(),
+                    "callers": rev_block.callers
+                }).to_string();
+            }
+
+            if action == "get_references" {
+                return json!({
+                    "status": "success",
+                    "pillar": "cmp_search",
+                    "action": "get_references",
+                    "target_symbol": target,
+                    "references_count": rev_block.references.len(),
+                    "references": rev_block.references
+                }).to_string();
+            }
+
+            if action == "get_dependents" {
+                return json!({
+                    "status": "success",
+                    "pillar": "cmp_search",
+                    "action": "get_dependents",
+                    "target_symbol": target,
+                    "dependents_count": rev_block.dependents.len(),
+                    "dependents": rev_block.dependents
+                }).to_string();
+            }
+
+            return json!({
+                "status": "success",
+                "pillar": "cmp_search",
+                "action": "reverse_block",
+                "target_symbol": target,
+                "reverse_block": rev_block
+            }).to_string();
+        } else {
+            return json!({ "status": "error", "error": "Database connection failed" }).to_string();
+        }
     }
 
     if action == "complexity_radar" || action == "hotspots" {

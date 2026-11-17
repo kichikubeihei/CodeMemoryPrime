@@ -48,6 +48,29 @@ pub struct KnowledgeSubgraph {
     pub edges: Vec<KnowledgeEdge>,
 }
 
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ReverseEdgeReference {
+    pub edge_id: String,
+    pub source_id: String,
+    pub source_name: String,
+    pub source_type: String,
+    pub relation_type: String,
+    pub intensity: f64,
+    pub metadata_json: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct ReverseBlock {
+    pub target_id: String,
+    pub target_name: String,
+    pub target_type: String,
+    pub total_incoming: usize,
+    pub callers: Vec<ReverseEdgeReference>,
+    pub references: Vec<ReverseEdgeReference>,
+    pub dependents: Vec<ReverseEdgeReference>,
+    pub other: Vec<ReverseEdgeReference>,
+}
+
 pub fn init_knowledge_graph_tables(conn: &Connection) -> Result<()> {
     conn.execute(
         "CREATE TABLE IF NOT EXISTS knowledge_nodes (
@@ -102,6 +125,12 @@ pub fn init_knowledge_graph_tables(conn: &Connection) -> Result<()> {
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_kedges_profile 
          ON knowledge_edges(profile)",
+        [],
+    )?;
+
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_kedges_target_rel 
+         ON knowledge_edges(target_id, relation_type)",
         [],
     )?;
 
@@ -336,6 +365,101 @@ pub fn query_subgraph(conn: &Connection, root_id: &str, max_depth: u32) -> Resul
     })
 }
 
+/// Headless O(1) ReverseBlock query for instant incoming-edge lookups
+/// Groups incoming references by semantic role (callers vs references vs dependents)
+pub fn query_reverse_block(
+    conn: &Connection,
+    profile: &str,
+    target_id_or_name: &str,
+) -> Result<Option<ReverseBlock>> {
+    let mut target_stmt = conn.prepare(
+        "SELECT id, name, entity_type FROM knowledge_nodes
+         WHERE profile = ?1 AND (id = ?2 OR name = ?2)
+         LIMIT 1",
+    )?;
+    let mut rows = target_stmt.query(params![profile, target_id_or_name])?;
+    let target = match rows.next()? {
+        Some(row) => (
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+        ),
+        None => return Ok(None),
+    };
+
+    let (target_id, target_name, target_type) = target;
+
+    let mut edge_stmt = conn.prepare(
+        "SELECT e.id, e.source_id, n.name, n.entity_type, e.relation_type, e.intensity, e.metadata_json
+         FROM knowledge_edges e
+         JOIN knowledge_nodes n ON e.source_id = n.id
+         WHERE e.profile = ?1 AND e.target_id = ?2
+         ORDER BY e.relation_type ASC, n.name ASC",
+    )?;
+
+    let edge_rows = edge_stmt.query_map(params![profile, target_id], |row| {
+        Ok(ReverseEdgeReference {
+            edge_id: row.get(0)?,
+            source_id: row.get(1)?,
+            source_name: row.get(2)?,
+            source_type: row.get(3)?,
+            relation_type: row.get(4)?,
+            intensity: row.get(5)?,
+            metadata_json: row.get(6)?,
+        })
+    })?;
+
+    let mut callers = Vec::new();
+    let mut references = Vec::new();
+    let mut dependents = Vec::new();
+    let mut other = Vec::new();
+
+    for r in edge_rows {
+        let edge = r?;
+        let rel_lower = edge.relation_type.to_lowercase();
+        if rel_lower.contains("call") || rel_lower.contains("invoke") || rel_lower.contains("consumes_boundary") || rel_lower.contains("executes") {
+            callers.push(edge);
+        } else if rel_lower.contains("refer") || rel_lower.contains("implement") || rel_lower.contains("uses_type") || rel_lower.contains("extends") {
+            references.push(edge);
+        } else if rel_lower.contains("import") || rel_lower.contains("depend") || rel_lower.contains("includes") {
+            dependents.push(edge);
+        } else {
+            other.push(edge);
+        }
+    }
+
+    let total_incoming = callers.len() + references.len() + dependents.len() + other.len();
+
+    Ok(Some(ReverseBlock {
+        target_id,
+        target_name,
+        target_type,
+        total_incoming,
+        callers,
+        references,
+        dependents,
+        other,
+    }))
+}
+
+pub fn query_callers(conn: &Connection, profile: &str, target_id_or_name: &str) -> Result<Vec<ReverseEdgeReference>> {
+    Ok(query_reverse_block(conn, profile, target_id_or_name)?
+        .map(|b| b.callers)
+        .unwrap_or_default())
+}
+
+pub fn query_references(conn: &Connection, profile: &str, target_id_or_name: &str) -> Result<Vec<ReverseEdgeReference>> {
+    Ok(query_reverse_block(conn, profile, target_id_or_name)?
+        .map(|b| b.references)
+        .unwrap_or_default())
+}
+
+pub fn query_dependents(conn: &Connection, profile: &str, target_id_or_name: &str) -> Result<Vec<ReverseEdgeReference>> {
+    Ok(query_reverse_block(conn, profile, target_id_or_name)?
+        .map(|b| b.dependents)
+        .unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -400,5 +524,19 @@ mod tests {
         let subgraph = query_subgraph(&conn, "mod_auth_service", 2).unwrap();
         assert_eq!(subgraph.nodes.len(), 2);
         assert_eq!(subgraph.edges.len(), 1);
+
+        // 6. Test ReverseBlock and Semantic Edge Discrimination
+        let rev_block = query_reverse_block(&conn, "code", "verify_jwt_token").unwrap();
+        assert!(rev_block.is_some());
+        let block = rev_block.unwrap();
+        assert_eq!(block.target_id, "fn_token_verifier");
+        assert_eq!(block.total_incoming, 1);
+        assert_eq!(block.callers.len(), 1);
+        assert_eq!(block.callers[0].source_name, "AuthenticationService");
+        assert_eq!(block.references.len(), 0);
+        assert_eq!(block.dependents.len(), 0);
+
+        let callers = query_callers(&conn, "code", "verify_jwt_token").unwrap();
+        assert_eq!(callers.len(), 1);
     }
 }

@@ -15,7 +15,7 @@ pub struct GitReindexSummary {
 /// Runs incremental re-indexing based on `git status --porcelain`
 pub fn reindex_git_changes(repo_path: &str, project_name: &str) -> Result<GitReindexSummary> {
     let db_path = get_db_path();
-    init_database(&db_path)?;
+    let _ = init_database(&db_path);
     let conn = crate::db::open_db(&db_path)?;
 
     let output = match Command::new("git")

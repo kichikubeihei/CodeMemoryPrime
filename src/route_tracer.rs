@@ -25,6 +25,26 @@ static EXPRESS_ROUTE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?:app|router)\.(get|post|put|delete|patch)\s*\(\s*['"]([^'"]+)['"]"#).unwrap()
 });
 
+static TAURI_INVOKE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?:tauri\.)?invoke\s*(?:<[^>]+>)?\s*\(\s*['"]([a-zA-Z0-9_\-]+)['"]"#).unwrap()
+});
+
+static TAURI_COMMAND_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?s)#\[tauri::command(?:[^\]]*)\]\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-zA-Z0-9_]+)"#).unwrap()
+});
+
+static PYTHON_ROUTE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"@(?:app|router)\.(get|post|put|delete|patch)\s*\(\s*['"]([^'"]+)['"]"#).unwrap()
+});
+
+static RUST_AXUM_ROUTE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"\.route\s*\(\s*['"]([^'"]+)['"]\s*,\s*(get|post|put|delete|patch)\s*\("#).unwrap()
+});
+
+static RUST_ACTIX_ROUTE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"#\[(?:actix_web::)?(get|post|put|delete|patch)\s*\(\s*['"]([^'"]+)['"]\s*\)\]"#).unwrap()
+});
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct RouteEndpoint {
     pub path: String,
@@ -124,6 +144,88 @@ fn extract_frontend_calls(content: &str, rel_path: &str, calls: &mut Vec<Fronten
                 method,
                 file_path: rel_path.to_string(),
                 line_number: line_idx + 1,
+            });
+        }
+
+        // Cross-Language IPC: Tauri invoke calls
+        for cap in TAURI_INVOKE_RE.captures_iter(line) {
+            if let Some(cmd) = cap.get(1) {
+                let cmd_name = cmd.as_str();
+                calls.push(FrontendCall {
+                    raw_url: format!("tauri://ipc/{}", cmd_name),
+                    normalized_path: format!("ipc/{}", cmd_name.to_lowercase()),
+                    method: "IPC".to_string(),
+                    file_path: rel_path.to_string(),
+                    line_number: line_idx + 1,
+                });
+            }
+        }
+    }
+}
+
+fn extract_python_routes(content: &str, rel_path: &str, endpoints: &mut Vec<RouteEndpoint>) {
+    for (line_idx, line) in content.lines().enumerate() {
+        for cap in PYTHON_ROUTE_RE.captures_iter(line) {
+            let method = cap.get(1).map(|s| s.as_str()).unwrap_or("GET").to_uppercase();
+            if let Some(r_cap) = cap.get(2) {
+                let r_path = r_cap.as_str();
+                endpoints.push(RouteEndpoint {
+                    path: r_path.to_string(),
+                    normalized_path: normalize_route_pattern(r_path),
+                    method,
+                    file_path: rel_path.to_string(),
+                    line_number: line_idx + 1,
+                    framework: "FastAPI/Flask Route".to_string(),
+                });
+            }
+        }
+    }
+}
+
+fn extract_rust_endpoints(content: &str, rel_path: &str, endpoints: &mut Vec<RouteEndpoint>) {
+    // Tauri IPC command handlers (multi-line attribute match)
+    for cap in TAURI_COMMAND_RE.captures_iter(content) {
+        if let Some(cmd) = cap.get(1) {
+            let cmd_name = cmd.as_str();
+            let match_start = cap.get(0).map(|m| m.start()).unwrap_or(0);
+            let line_number = content[..match_start].lines().count() + 1;
+            endpoints.push(RouteEndpoint {
+                path: format!("ipc/{}", cmd_name),
+                normalized_path: format!("ipc/{}", cmd_name.to_lowercase()),
+                method: "IPC".to_string(),
+                file_path: rel_path.to_string(),
+                line_number,
+                framework: "Tauri IPC Command".to_string(),
+            });
+        }
+    }
+
+    for (line_idx, line) in content.lines().enumerate() {
+        // Rust Axum web routes
+        for cap in RUST_AXUM_ROUTE_RE.captures_iter(line) {
+            let path = cap.get(1).map(|s| s.as_str()).unwrap_or("");
+            let method = cap.get(2).map(|s| s.as_str()).unwrap_or("GET").to_uppercase();
+            endpoints.push(RouteEndpoint {
+                path: path.to_string(),
+                normalized_path: normalize_route_pattern(path),
+                method,
+                file_path: rel_path.to_string(),
+                line_number: line_idx + 1,
+                framework: "Axum Route".to_string(),
+            });
+        }
+
+        // Rust Actix web routes
+        for cap in RUST_ACTIX_ROUTE_RE.captures_iter(line) {
+            let method = cap.get(1).map(|s| s.as_str()).unwrap_or("GET").to_uppercase();
+            let path = cap.get(2).map(|s| s.as_str()).unwrap_or("");
+            endpoints.push(RouteEndpoint {
+                path: path.to_string(),
+                normalized_path: normalize_route_pattern(path),
+                method,
+                file_path: rel_path.to_string(),
+                line_number: line_idx + 1,
+                framework: "Actix Route".to_string(),
             });
         }
     }
@@ -273,10 +375,79 @@ pub fn scan_workspace_routes(root_path: &str) -> RouteBoundaryReport {
             if (ext == "js" || ext == "ts") && (rel_path.contains("server/") || rel_path.contains("routes/")) {
                 extract_express_routes(&content, &rel_path, &mut backend_endpoints);
             }
+
+            if ext == "py" {
+                extract_python_routes(&content, &rel_path, &mut backend_endpoints);
+            }
+
+            if ext == "rs" {
+                extract_rust_endpoints(&content, &rel_path, &mut backend_endpoints);
+            }
         }
     }
 
     correlate_route_boundaries(frontend_calls, backend_endpoints, root_path)
+}
+
+/// Inscribes cross-language route and IPC boundaries into KnowledgeGraph as
+/// explicit CONSUMES_BOUNDARY and BINDS_BOUNDARY nodes and edges.
+pub fn sync_boundaries_to_knowledge_graph(
+    conn: &rusqlite::Connection,
+    profile: &str,
+    report: &RouteBoundaryReport,
+) -> rusqlite::Result<usize> {
+    crate::knowledge_graph::init_knowledge_graph_tables(conn)?;
+    let mut synced = 0;
+    for (i, route) in report.connected_routes.iter().enumerate() {
+        let frontend_loc = route.get("frontend").and_then(|v| v.as_str()).unwrap_or("");
+        let backend_loc = route.get("backend").and_then(|v| v.as_str()).unwrap_or("");
+        let url = route.get("url").and_then(|v| v.as_str()).unwrap_or("");
+        let method = route.get("method").and_then(|v| v.as_str()).unwrap_or("GET");
+
+        let consumer_id = format!("bound_consume_{}_{}", profile, i);
+        let provider_id = format!("bound_bind_{}_{}", profile, i);
+
+        let consumer_node = crate::knowledge_graph::KnowledgeNode {
+            id: consumer_id.clone(),
+            profile: profile.to_string(),
+            entity_type: "consumes_boundary".to_string(),
+            name: format!("CONSUMES: {} [{}]", url, frontend_loc),
+            content: format!("Frontend boundary invocation of {} via {}", url, method),
+            metadata_json: serde_json::to_string(&route).unwrap_or_default(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+            updated_at: chrono::Utc::now().to_rfc3339(),
+            evidence_tier: "verified".to_string(),
+        };
+
+        let provider_node = crate::knowledge_graph::KnowledgeNode {
+            id: provider_id.clone(),
+            profile: profile.to_string(),
+            entity_type: "binds_boundary".to_string(),
+            name: format!("BINDS: {} [{}]", url, backend_loc),
+            content: format!("Backend boundary handler for {}", url),
+            metadata_json: serde_json::to_string(&route).unwrap_or_default(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+            updated_at: chrono::Utc::now().to_rfc3339(),
+            evidence_tier: "verified".to_string(),
+        };
+
+        let edge = crate::knowledge_graph::KnowledgeEdge {
+            id: format!("edge_bound_{}_{}", profile, i),
+            profile: profile.to_string(),
+            source_id: consumer_id,
+            target_id: provider_id,
+            relation_type: "consumes_boundary".to_string(),
+            intensity: 1.0,
+            metadata_json: serde_json::to_string(&route).unwrap_or_default(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+        };
+
+        crate::knowledge_graph::insert_knowledge_node(conn, &consumer_node)?;
+        crate::knowledge_graph::insert_knowledge_node(conn, &provider_node)?;
+        crate::knowledge_graph::insert_knowledge_edge(conn, &edge)?;
+        synced += 1;
+    }
+    Ok(synced)
 }
 
 #[cfg(test)]
@@ -289,5 +460,48 @@ mod tests {
         assert_eq!(normalize_route_pattern("/api/raids/{id}"), "api/raids/{param}");
         assert_eq!(normalize_route_pattern("api/raids/:id"), "api/raids/{param}");
         assert_eq!(normalize_route_pattern("/api/users/${userId}/profile"), "api/users/{param}/profile");
+    }
+
+    #[test]
+    fn test_tauri_ipc_and_cross_language_correlation() {
+        let frontend_svelte = r#"
+            <script>
+                import { invoke } from '@tauri-apps/api/core';
+                async function sync() {
+                    const res = await invoke('get_device_telemetry');
+                }
+            </script>
+        "#;
+        let mut calls = Vec::new();
+        extract_frontend_calls(frontend_svelte, "src/routes/+page.svelte", &mut calls);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].method, "IPC");
+        assert_eq!(calls[0].normalized_path, "ipc/get_device_telemetry");
+
+        let rust_backend = r#"
+            #[tauri::command]
+            pub async fn get_device_telemetry() -> Result<Telemetry, String> {
+                Ok(Telemetry::default())
+            }
+        "#;
+        let mut endpoints = Vec::new();
+        extract_rust_endpoints(rust_backend, "src-tauri/src/main.rs", &mut endpoints);
+        assert_eq!(endpoints.len(), 1);
+        assert_eq!(endpoints[0].method, "IPC");
+        assert_eq!(endpoints[0].normalized_path, "ipc/get_device_telemetry");
+
+        let report = correlate_route_boundaries(calls, endpoints, ".");
+        assert_eq!(report.connected_routes_count, 1);
+        assert_eq!(report.orphaned_calls_count, 0);
+
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        let synced = sync_boundaries_to_knowledge_graph(&conn, "altalune", &report).unwrap();
+        assert_eq!(synced, 1);
+
+        let rev_block = crate::knowledge_graph::query_reverse_block(&conn, "altalune", "bound_bind_altalune_0").unwrap();
+        assert!(rev_block.is_some());
+        let block = rev_block.unwrap();
+        assert_eq!(block.callers.len(), 1);
+        assert!(block.callers[0].relation_type.contains("consumes_boundary"));
     }
 }
