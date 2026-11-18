@@ -31,6 +31,28 @@ fn main() {
                 codememory_prime::installer::handle_status();
                 return;
             }
+            "hook" | "--hook" => {
+                let subcmd = args.get(2).map(|s| s.as_str()).unwrap_or("run");
+                let repo = args.get(3).map(|s| s.as_str()).unwrap_or(".");
+                match subcmd {
+                    "install" => match codememory_prime::installer::install_git_hook(repo) {
+                        Ok(p) => println!("✔ [CMP Hook] Successfully installed native pre-commit hook at {}", p.display()),
+                        Err(e) => {
+                            eprintln!("❌ [CMP Hook Error] {}", e);
+                            std::process::exit(1);
+                        }
+                    },
+                    "pre-commit" | "run" => match codememory_prime::installer::run_pre_commit_audit(repo) {
+                        Ok(_) => std::process::exit(0),
+                        Err(_) => std::process::exit(1),
+                    },
+                    other => {
+                        eprintln!("Unknown hook command: '{}'. Use 'cmp hook install' or 'cmp hook pre-commit'.", other);
+                        std::process::exit(1);
+                    }
+                }
+                return;
+            }
             "preflight" | "--preflight" | "cmp_preflight" => {
                 println!("{}", codememory_prime::tools::run_preflight_audit(&rt));
                 return;

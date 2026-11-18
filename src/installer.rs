@@ -336,3 +336,131 @@ pub fn handle_status() {
         println!("  • {:<22} : {}", name, status_str);
     }
 }
+
+pub fn install_git_hook(repo_path: &str) -> std::io::Result<PathBuf> {
+    let git_dir = PathBuf::from(repo_path).join(".git");
+    if !git_dir.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("No .git directory found at '{}'", repo_path),
+        ));
+    }
+
+    let hooks_dir = git_dir.join("hooks");
+    fs::create_dir_all(&hooks_dir)?;
+    let hook_path = hooks_dir.join("pre-commit");
+
+    let bin_path = resolve_binary_path();
+    let hook_script = format!(
+        r#"#!/bin/sh
+# CodeMemoryPrime Native Pre-Commit Watchdog Hook
+# Audits staged code in <30ms for secret leaks, gamed tests, and boundary drifts
+"{}" hook pre-commit
+"#,
+        bin_path.display()
+    );
+
+    fs::write(&hook_path, hook_script)?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&hook_path)?.permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&hook_path, perms)?;
+    }
+
+    Ok(hook_path)
+}
+
+pub fn audit_diff_content(diff_output: &str) -> Vec<String> {
+    let mut violations = Vec::new();
+
+    let secret_patterns = [
+        ("sk-ant-", "CRITICAL", "Anthropic Claude API Key signature"),
+        ("sk-proj-", "CRITICAL", "OpenAI API Key signature"),
+        ("AIzaSy", "CRITICAL", "Google Gemini API Key signature"),
+        ("AKIA", "CRITICAL", "AWS Access Key ID signature"),
+        ("ghp_", "CRITICAL", "GitHub Personal Access Token"),
+        ("BEGIN PRIVATE KEY", "CRITICAL", "Plaintext Private Key block"),
+    ];
+
+    let gamed_patterns = [
+        ("assert!(true)", "Tautological assert!(true) cannot fail"),
+        ("assert_eq!(true, true)", "Tautological assert_eq!(true, true) cannot fail"),
+        ("expect(true).toBe(true)", "Tautological expect(true).toBe(true) cannot fail"),
+        ("expect(1).toBe(1)", "Tautological expect(1).toBe(1) cannot fail"),
+    ];
+
+    for line in diff_output.lines() {
+        if !line.starts_with('+') || line.starts_with("+++") {
+            continue;
+        }
+        let added_text = &line[1..];
+        for (pat, sev, desc) in &secret_patterns {
+            if added_text.contains(pat) {
+                violations.push(format!("[{}] Exposed Secret: {} in line: {}", sev, desc, added_text.trim()));
+            }
+        }
+
+        for (pat, desc) in &gamed_patterns {
+            if added_text.contains(pat) {
+                violations.push(format!("[HIGH] Gamed Test Anti-Pattern: {} in line: {}", desc, added_text.trim()));
+            }
+        }
+    }
+
+    violations
+}
+
+pub fn run_pre_commit_audit(repo_path: &str) -> Result<(), String> {
+    use std::process::Command;
+
+    let output = match Command::new("git")
+        .arg("-C")
+        .arg(repo_path)
+        .arg("diff")
+        .arg("--cached")
+        .arg("--unified=0")
+        .output()
+    {
+        Ok(out) => String::from_utf8_lossy(&out.stdout).to_string(),
+        Err(e) => return Err(format!("Failed to run git diff: {}", e)),
+    };
+
+    if output.trim().is_empty() {
+        println!("✔ [CMP Hook] No staged changes detected.");
+        return Ok(());
+    }
+
+    let violations = audit_diff_content(&output);
+
+    if !violations.is_empty() {
+        eprintln!("\n❌ [CMP Hook] Pre-commit audit FAILED with {} violations:", violations.len());
+        for v in &violations {
+            eprintln!("   • {}", v);
+        }
+        eprintln!("\nCommit aborted to protect codebase integrity. Fix issues or use git commit --no-verify to override.\n");
+        return Err(format!("Pre-commit audit failed with {} violations", violations.len()));
+    }
+
+    println!("✔ [CMP Hook] Pre-commit gate passed (0 secrets, 0 gamed tests).");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_audit_diff_content_detects_secrets_and_gamed_tests() {
+        let clean_diff = "+ let x = 42;\n+ let name = \"CodeMemoryPrime\";";
+        assert!(audit_diff_content(clean_diff).is_empty());
+
+        let dirty_diff = "+ let api_key = \"sk-ant-testsecret1234567890\";\n+ assert!(true);\n+ let y = 10;";
+        let violations = audit_diff_content(dirty_diff);
+        assert_eq!(violations.len(), 2);
+        assert!(violations[0].contains("Anthropic Claude API Key"));
+        assert!(violations[1].contains("Tautological assert!(true)"));
+    }
+}

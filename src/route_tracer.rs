@@ -26,11 +26,11 @@ static EXPRESS_ROUTE_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static TAURI_INVOKE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?:tauri\.)?invoke\s*(?:<[^>]+>)?\s*\(\s*['"]([a-zA-Z0-9_\-]+)['"]"#).unwrap()
+    Regex::new(r#"(?s)(?:tauri\.)?invoke\s*(?:<[^>]+>)?\s*\(\s*['"]([a-zA-Z0-9_\-]+)['"](?:\s*,\s*\{([^}]*)\})?"#).unwrap()
 });
 
 static TAURI_COMMAND_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?s)#\[tauri::command(?:[^\]]*)\]\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-zA-Z0-9_]+)"#).unwrap()
+    Regex::new(r#"(?s)#\[tauri::command(?:[^\]]*)\]\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-zA-Z0-9_]+)\s*(?:<[^>]+>)?\s*\(([^)]*)\)"#).unwrap()
 });
 
 static PYTHON_ROUTE_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -53,6 +53,8 @@ pub struct RouteEndpoint {
     pub file_path: String,
     pub line_number: usize,
     pub framework: String,
+    #[serde(default)]
+    pub expected_params: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -62,6 +64,18 @@ pub struct FrontendCall {
     pub method: String,
     pub file_path: String,
     pub line_number: usize,
+    #[serde(default)]
+    pub supplied_params: Vec<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct BoundaryDrift {
+    pub endpoint: String,
+    pub frontend_location: String,
+    pub backend_location: String,
+    pub drift_type: String,
+    pub details: String,
+    pub severity: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -73,9 +87,28 @@ pub struct RouteBoundaryReport {
     pub connected_routes_count: usize,
     pub orphaned_calls_count: usize,
     pub uncalled_endpoints_count: usize,
+    pub total_drifts_count: usize,
+    pub boundary_drifts: Vec<BoundaryDrift>,
     pub connected_routes: Vec<Value>,
     pub orphaned_frontend_calls: Vec<FrontendCall>,
     pub uncalled_backend_endpoints: Vec<RouteEndpoint>,
+}
+
+pub fn normalize_param_name(name: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in name.chars().enumerate() {
+        if c.is_uppercase() {
+            if i > 0 {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else if c != '-' && c != '_' {
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push('_');
+        }
+    }
+    out
 }
 
 pub fn normalize_route_pattern(route: &str) -> String {
@@ -104,6 +137,7 @@ fn extract_cloudflare_endpoint(rel_path: &str, ext: &str) -> Option<RouteEndpoin
         file_path: rel_path.to_string(),
         line_number: 1,
         framework: "Cloudflare Pages Functions".to_string(),
+        expected_params: Vec::new(),
     })
 }
 
@@ -144,19 +178,31 @@ fn extract_frontend_calls(content: &str, rel_path: &str, calls: &mut Vec<Fronten
                 method,
                 file_path: rel_path.to_string(),
                 line_number: line_idx + 1,
+                supplied_params: Vec::new(),
             });
         }
 
-        // Cross-Language IPC: Tauri invoke calls
+        // Cross-Language IPC: Tauri invoke calls with parameter parsing
         for cap in TAURI_INVOKE_RE.captures_iter(line) {
             if let Some(cmd) = cap.get(1) {
                 let cmd_name = cmd.as_str();
+                let mut supplied_params = Vec::new();
+                if let Some(args_raw) = cap.get(2) {
+                    for pair in args_raw.as_str().split(',') {
+                        let key = pair.split(':').next().unwrap_or("").trim();
+                        let clean_key = key.trim_matches(|c: char| !c.is_alphanumeric() && c != '_');
+                        if !clean_key.is_empty() {
+                            supplied_params.push(normalize_param_name(clean_key));
+                        }
+                    }
+                }
                 calls.push(FrontendCall {
                     raw_url: format!("tauri://ipc/{}", cmd_name),
                     normalized_path: format!("ipc/{}", cmd_name.to_lowercase()),
                     method: "IPC".to_string(),
                     file_path: rel_path.to_string(),
                     line_number: line_idx + 1,
+                    supplied_params,
                 });
             }
         }
@@ -176,6 +222,7 @@ fn extract_python_routes(content: &str, rel_path: &str, endpoints: &mut Vec<Rout
                     file_path: rel_path.to_string(),
                     line_number: line_idx + 1,
                     framework: "FastAPI/Flask Route".to_string(),
+                    expected_params: Vec::new(),
                 });
             }
         }
@@ -183,12 +230,28 @@ fn extract_python_routes(content: &str, rel_path: &str, endpoints: &mut Vec<Rout
 }
 
 fn extract_rust_endpoints(content: &str, rel_path: &str, endpoints: &mut Vec<RouteEndpoint>) {
-    // Tauri IPC command handlers (multi-line attribute match)
+    // Tauri IPC command handlers (multi-line attribute match with parameter signature extraction)
     for cap in TAURI_COMMAND_RE.captures_iter(content) {
         if let Some(cmd) = cap.get(1) {
             let cmd_name = cmd.as_str();
             let match_start = cap.get(0).map(|m| m.start()).unwrap_or(0);
             let line_number = content[..match_start].lines().count() + 1;
+            let mut expected_params = Vec::new();
+            if let Some(params_raw) = cap.get(2) {
+                for param in params_raw.as_str().split(',') {
+                    let parts: Vec<&str> = param.split(':').collect();
+                    if parts.len() >= 2 {
+                        let p_name = parts[0].trim().trim_start_matches("mut ").trim();
+                        let p_type = parts[1].trim();
+                        if p_type.contains("State<") || p_type.contains("AppHandle") || p_type.contains("Window") || p_type.contains("WebviewWindow") {
+                            continue;
+                        }
+                        if !p_name.is_empty() && !p_name.starts_with('_') {
+                            expected_params.push(normalize_param_name(p_name));
+                        }
+                    }
+                }
+            }
             endpoints.push(RouteEndpoint {
                 path: format!("ipc/{}", cmd_name),
                 normalized_path: format!("ipc/{}", cmd_name.to_lowercase()),
@@ -196,6 +259,7 @@ fn extract_rust_endpoints(content: &str, rel_path: &str, endpoints: &mut Vec<Rou
                 file_path: rel_path.to_string(),
                 line_number,
                 framework: "Tauri IPC Command".to_string(),
+                expected_params,
             });
         }
     }
@@ -212,6 +276,7 @@ fn extract_rust_endpoints(content: &str, rel_path: &str, endpoints: &mut Vec<Rou
                 file_path: rel_path.to_string(),
                 line_number: line_idx + 1,
                 framework: "Axum Route".to_string(),
+                expected_params: Vec::new(),
             });
         }
 
@@ -226,6 +291,7 @@ fn extract_rust_endpoints(content: &str, rel_path: &str, endpoints: &mut Vec<Rou
                 file_path: rel_path.to_string(),
                 line_number: line_idx + 1,
                 framework: "Actix Route".to_string(),
+                expected_params: Vec::new(),
             });
         }
     }
@@ -248,6 +314,7 @@ fn extract_laravel_routes(content: &str, rel_path: &str, endpoints: &mut Vec<Rou
                     file_path: rel_path.to_string(),
                     line_number: line_idx + 1,
                     framework: "Laravel Route".to_string(),
+                    expected_params: Vec::new(),
                 });
             }
         }
@@ -267,6 +334,7 @@ fn extract_express_routes(content: &str, rel_path: &str, endpoints: &mut Vec<Rou
                     file_path: rel_path.to_string(),
                     line_number: line_idx + 1,
                     framework: "Express Route".to_string(),
+                    expected_params: Vec::new(),
                 });
             }
         }
@@ -280,6 +348,7 @@ fn correlate_route_boundaries(
 ) -> RouteBoundaryReport {
     let mut connected_routes = Vec::new();
     let mut orphaned_calls = Vec::new();
+    let mut boundary_drifts = Vec::new();
     let mut matched_endpoint_indices = std::collections::HashSet::new();
 
     for call in &frontend_calls {
@@ -291,12 +360,64 @@ fn correlate_route_boundaries(
             {
                 matched = true;
                 matched_endpoint_indices.insert(idx);
+
+                let mut route_drifts = Vec::new();
+
+                // 1. Method mismatch check
+                if ep.method != "ANY" && call.method != "ANY" && ep.method != call.method {
+                    let d = BoundaryDrift {
+                        endpoint: ep.path.clone(),
+                        frontend_location: format!("{}:{}", call.file_path, call.line_number),
+                        backend_location: format!("{}:{}", ep.file_path, ep.line_number),
+                        drift_type: "METHOD_MISMATCH".to_string(),
+                        details: format!("Backend expects method {} but frontend invokes via {}", ep.method, call.method),
+                        severity: "CRITICAL".to_string(),
+                    };
+                    route_drifts.push(d.clone());
+                    boundary_drifts.push(d);
+                }
+
+                // 2. Missing required parameters check
+                for p in &ep.expected_params {
+                    if !call.supplied_params.contains(p) {
+                        let d = BoundaryDrift {
+                            endpoint: ep.path.clone(),
+                            frontend_location: format!("{}:{}", call.file_path, call.line_number),
+                            backend_location: format!("{}:{}", ep.file_path, ep.line_number),
+                            drift_type: "MISSING_REQUIRED_PARAM".to_string(),
+                            details: format!("Backend requires parameter '{}' but frontend does not supply it", p),
+                            severity: "CRITICAL".to_string(),
+                        };
+                        route_drifts.push(d.clone());
+                        boundary_drifts.push(d);
+                    }
+                }
+
+                // 3. Extra unrecognized parameters check
+                if !ep.expected_params.is_empty() {
+                    for p in &call.supplied_params {
+                        if !ep.expected_params.contains(p) {
+                            let d = BoundaryDrift {
+                                endpoint: ep.path.clone(),
+                                frontend_location: format!("{}:{}", call.file_path, call.line_number),
+                                backend_location: format!("{}:{}", ep.file_path, ep.line_number),
+                                drift_type: "EXTRA_UNRECOGNIZED_PARAM".to_string(),
+                                details: format!("Frontend supplies parameter '{}' which is not declared in backend endpoint", p),
+                                severity: "WARNING".to_string(),
+                            };
+                            route_drifts.push(d.clone());
+                            boundary_drifts.push(d);
+                        }
+                    }
+                }
+
                 connected_routes.push(json!({
                     "url": call.raw_url,
                     "frontend": format!("{}:{}", call.file_path, call.line_number),
                     "backend": format!("{}:{} ({})", ep.file_path, ep.line_number, ep.framework),
                     "method": call.method,
-                    "status": "CONNECTED"
+                    "status": if route_drifts.is_empty() { "CONNECTED" } else { "DRIFT_DETECTED" },
+                    "drifts": route_drifts
                 }));
                 break;
             }
@@ -321,6 +442,8 @@ fn correlate_route_boundaries(
         connected_routes_count: connected_routes.len(),
         orphaned_calls_count: orphaned_calls.len(),
         uncalled_endpoints_count: uncalled_endpoints.len(),
+        total_drifts_count: boundary_drifts.len(),
+        boundary_drifts,
         connected_routes,
         orphaned_frontend_calls: orphaned_calls,
         uncalled_backend_endpoints: uncalled_endpoints,
@@ -503,5 +626,49 @@ mod tests {
         let block = rev_block.unwrap();
         assert_eq!(block.callers.len(), 1);
         assert!(block.callers[0].relation_type.contains("consumes_boundary"));
+    }
+
+    #[test]
+    fn test_tauri_ipc_parameter_drift_detection() {
+        let frontend_svelte = r#"
+            <script>
+                import { invoke } from '@tauri-apps/api/core';
+                async function sync() {
+                    // Missing 'telemetry_mode' and supplies unrecognized 'extra_flag'
+                    const res = await invoke('configure_sensor', { deviceId: 'sens-101', extraFlag: true });
+                }
+            </script>
+        "#;
+        let mut calls = Vec::new();
+        extract_frontend_calls(frontend_svelte, "src/routes/+page.svelte", &mut calls);
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].supplied_params.len(), 2);
+        assert!(calls[0].supplied_params.contains(&"device_id".to_string()));
+        assert!(calls[0].supplied_params.contains(&"extra_flag".to_string()));
+
+        let rust_backend = r#"
+            #[tauri::command]
+            pub async fn configure_sensor(device_id: String, telemetry_mode: String, state: State<'_, AppState>) -> Result<(), String> {
+                Ok(())
+            }
+        "#;
+        let mut endpoints = Vec::new();
+        extract_rust_endpoints(rust_backend, "src-tauri/src/main.rs", &mut endpoints);
+        assert_eq!(endpoints.len(), 1);
+        assert_eq!(endpoints[0].expected_params.len(), 2);
+        assert!(endpoints[0].expected_params.contains(&"device_id".to_string()));
+        assert!(endpoints[0].expected_params.contains(&"telemetry_mode".to_string()));
+
+        let report = correlate_route_boundaries(calls, endpoints, ".");
+        assert_eq!(report.connected_routes_count, 1);
+        assert_eq!(report.total_drifts_count, 2);
+        
+        let missing = report.boundary_drifts.iter().find(|d| d.drift_type == "MISSING_REQUIRED_PARAM");
+        assert!(missing.is_some());
+        assert!(missing.unwrap().details.contains("telemetry_mode"));
+
+        let extra = report.boundary_drifts.iter().find(|d| d.drift_type == "EXTRA_UNRECOGNIZED_PARAM");
+        assert!(extra.is_some());
+        assert!(extra.unwrap().details.contains("extra_flag"));
     }
 }

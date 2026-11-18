@@ -49,6 +49,7 @@ pub mod grimoire;
 pub mod installer;
 pub mod persona_catalog;
 pub mod squad_catalog;
+pub mod pyramid_memory;
 
 pub fn get_home_dir() -> String {
     if let Ok(home) = std::env::var("HOME") {
