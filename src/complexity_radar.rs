@@ -720,9 +720,20 @@ pub fn evaluate_file_staleness(
                 reasons.push(format!("Paradigm shift detected: '{}' -> '{}'", opt_paradigm_str, current_paradigm));
             }
 
-            // Model tier leap check (e.g. 14b -> 70b or reasoning model)
-            let is_prev_small = opt_model_str.contains("14b") || opt_model_str.contains("8b");
-            let is_curr_large = current_model.contains("70b") || current_model.contains("r1") || current_model.contains("sonnet");
+            // Model tier leap check (e.g. 14b/hydrogen/flash -> 70b/neon/argon/orchestrator/sonnet/opus)
+            let prev_lower = opt_model_str.to_lowercase();
+            let curr_lower = current_model.to_lowercase();
+            let is_prev_small = prev_lower.contains("14b")
+                || prev_lower.contains("8b")
+                || prev_lower.contains("flash")
+                || prev_lower.contains("hydrogen");
+            let is_curr_large = curr_lower.contains("70b")
+                || curr_lower.contains("r1")
+                || curr_lower.contains("sonnet")
+                || curr_lower.contains("opus")
+                || curr_lower.contains("neon")
+                || curr_lower.contains("argon")
+                || curr_lower.contains("orchestrator");
             if is_prev_small && is_curr_large {
                 staleness_score += 0.50;
                 reasons.push(format!("Model capability leap: original '{}' vs current '{}'", opt_model_str, current_model));
