@@ -10,4 +10,4 @@
 - [x] **Hybrid Pyramid Search Upgrade (`sTQV3yDfdpQ`)**: Upgraded `path_hierarchical_query` from single-branch greedy lexical commit to Top-3 beam + character-trigram semantic similarity plus `bottom_up_pyramid_context`.
 - [x] **Optional `--code-mode` 2-Tool MCP Gateway (`hLmYtFZOGKc` / Cloudflare Code Mode Pattern)**: Added `cmp --code-mode` exposing `cmp_discover` + `cmp_batch` with mutating-tool approval gate to cut upfront MCP schema tokens and round-trips.
 - [x] **Minimalism & Anti-Bloat Guardrail (`OT0P3EbxtM8` / Jonathan Blow Insight)**: Kept new AST, storage, and retrieval upgrades lean, zero-dependency, and composable.
-- [ ] **Sovereign Runtime Interop**: Support detached pure-Rust `herdr` agent sessions (`Apache-2.0`) and isolated `chrome-devtools-mcp` Chromium verification (`Apache-2.0`).
+- [x] **Sovereign Runtime Interop**: Added `cmp runtime [--json]` supporting detached pure-Rust `herdr` agent session/socket detection (`Apache-2.0`) and isolated `chrome-devtools-mcp` Chromium verification (`Apache-2.0`).

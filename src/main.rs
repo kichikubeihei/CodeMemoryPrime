@@ -215,6 +215,82 @@ fn run_home_audit(workspace: &str, json_mode: bool) {
     }
 }
 
+fn find_runtime_bin(name: &str, fallbacks: &[&str]) -> Option<String> {
+    if let Ok(out) = std::process::Command::new("which").arg(name).output() {
+        if out.status.success() {
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !p.is_empty() && Path::new(&p).is_file() {
+                return Some(p);
+            }
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    for raw in fallbacks {
+        let expanded = raw.replace("$HOME", &home);
+        if Path::new(&expanded).is_file() {
+            return Some(expanded);
+        }
+    }
+    None
+}
+
+fn run_runtime_audit(json_mode: bool) {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let herdr_bin = find_runtime_bin("herdr", &["$HOME/.local/bin/herdr", "/usr/local/bin/herdr"]);
+    let herdr_sock_default = format!("{}/.config/herdr/herdr.sock", home);
+    let herdr_status_txt = herdr_bin
+        .as_ref()
+        .and_then(|bin| std::process::Command::new(bin).arg("status").output().ok())
+        .map(|o| String::from_utf8_lossy(&o.stdout).to_string())
+        .unwrap_or_default();
+    let herdr_running = herdr_status_txt.contains("status: running")
+        || Path::new(&herdr_sock_default).exists();
+
+    let chromium_path = find_runtime_bin("chromium", &["/usr/bin/chromium", "/usr/bin/chromium-browser"])
+        .or_else(|| find_runtime_bin("google-chrome", &["/usr/bin/google-chrome"]));
+    let npx_path = find_runtime_bin(
+        "npx",
+        &[
+            "$HOME/.local/share/mise/installs/node/latest/bin/npx",
+            "/usr/bin/npx",
+            "/usr/local/bin/npx",
+        ],
+    );
+    let chrome_exe = chromium_path
+        .clone()
+        .unwrap_or_else(|| "/usr/bin/chromium".to_string());
+    let chrome_args = vec![
+        "-y".to_string(),
+        "chrome-devtools-mcp@latest".to_string(),
+        "--isolated".to_string(),
+        format!("--executablePath={}", chrome_exe),
+    ];
+
+    let report = json!({
+        "herdr": {
+            "installed": herdr_bin.is_some(),
+            "binary_path": herdr_bin,
+            "server_running": herdr_running,
+            "socket_path": if Path::new(&herdr_sock_default).exists() { Some(herdr_sock_default) } else { None },
+        },
+        "chrome_devtools_mcp": {
+            "ready": chromium_path.is_some() && npx_path.is_some(),
+            "chromium_path": chromium_path,
+            "npx_path": npx_path,
+            "command": npx_path.clone().unwrap_or_else(|| "npx".to_string()),
+            "args": chrome_args
+        }
+    });
+
+    if json_mode {
+        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+    } else {
+        println!("=== Sovereign Runtime Interop (herdr + chrome-devtools-mcp) ===");
+        println!("Herdr Installed / Running: {} / {}", report["herdr"]["installed"], report["herdr"]["server_running"]);
+        println!("Chrome DevTools MCP Ready: {} ({})", report["chrome_devtools_mcp"]["ready"], chrome_exe);
+    }
+}
+
 fn main() {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
@@ -302,6 +378,7 @@ fn main() {
                 println!("  cmp                      Start MCP stdio JSON-RPC server (default)");
                 println!("  cmp --code-mode          Start 2-tool Code Mode MCP gateway (cmp_discover + cmp_batch)");
                 println!("  cmp home-audit [--json]  Read-only Home Repo cross-repo rule loading audit");
+                println!("  cmp runtime [--json]     Inspect herdr detached fleet & isolated chrome-devtools-mcp");
                 println!("  cmp serve                Start MCP stdio JSON-RPC server (explicit)");
                 println!("  cmp install [--all]      Auto-detect and configure Claude, Cursor, Windsurf, VS Code & Antigravity");
                 println!("  cmp status               Inspect installed binary, SQLite DB, Grimoire contracts & IDE wiring");
@@ -319,6 +396,11 @@ fn main() {
                     .map(|w| w[1].as_str())
                     .unwrap_or("/home/rickieblevins/Projects");
                 run_home_audit(workspace, json_mode);
+                return;
+            }
+            "runtime" | "--runtime" => {
+                let json_mode = args.iter().any(|a| a == "--json");
+                run_runtime_audit(json_mode);
                 return;
             }
             "serve" | "--serve" => {
