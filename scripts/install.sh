@@ -103,7 +103,8 @@ if [ ! -x "${CMP_BIN}" ]; then
         echo -e "${GREEN}[✔] Using existing binary on PATH:${NC} ${CMP_BIN}"
     else
         echo -e "${RED}[✘] Cargo is required to compile CodeMemoryPrime on ${OS}-${ARCH}.${NC}"
-        echo -e "${YELLOW}Install Rust in 10 seconds via: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh${NC}"
+        echo -e "${YELLOW}Install Rust safely via your package manager or download+inspect https://rustup.rs:${NC}"
+        echo -e "${YELLOW}  curl --proto '=https' --tlsv1.2 -fsSL -o /tmp/rustup-init.sh https://sh.rustup.rs && less /tmp/rustup-init.sh && sh /tmp/rustup-init.sh${NC}"
         exit 1
     fi
 fi
