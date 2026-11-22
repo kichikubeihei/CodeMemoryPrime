@@ -1,8 +1,219 @@
 use std::io::{self, BufRead, Write};
+use std::path::Path;
 use serde_json::{json, Value};
 use tokio::runtime::Runtime;
 use tracing::info;
 use codememory_prime::protocol::handlers::{RpcRequest, handle_request};
+
+fn code_mode_schemas() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "cmp_discover",
+            "description": "Search available CodeMemoryPrime tools and actions on demand to avoid full schema prompt bloat.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "query": { "type": "string", "description": "Keyword(s) matching tool name, description, or action." },
+                    "limit": { "type": "integer", "description": "Max tools to return (default 8)." }
+                }
+            }
+        }),
+        json!({
+            "name": "cmp_batch",
+            "description": "Execute up to 32 CodeMemoryPrime tool steps in a single round-trip. Mutating calls require allow_mutating=true.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "tool": { "type": "string" },
+                                "arguments": { "type": "object" }
+                            },
+                            "required": ["tool"]
+                        }
+                    },
+                    "allow_mutating": { "type": "boolean" },
+                    "dry_run": { "type": "boolean" },
+                    "stop_on_error": { "type": "boolean" }
+                },
+                "required": ["steps"]
+            }
+        }),
+    ]
+}
+
+fn is_mutating_step(tool: &str, args: &Value) -> bool {
+    let tool_low = tool.to_lowercase();
+    let action_low = args
+        .get("action")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let mutating = ["delete", "clear", "write", "reset", "prune", "purge", "remove", "clean_stale"];
+    mutating
+        .iter()
+        .any(|kw| tool_low.contains(kw) || action_low.contains(kw))
+}
+
+fn handle_code_mode_request(req: RpcRequest, rt: &Runtime) -> Value {
+    match req.method.as_str() {
+        "tools/list" => json!({ "tools": code_mode_schemas() }),
+        "tools/call" => {
+            let params = req.params.unwrap_or(Value::Null);
+            let name = params.get("name").and_then(|s| s.as_str()).unwrap_or("");
+            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+
+            let result_text = match name {
+                "cmp_discover" => {
+                    let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
+                    let tokens: Vec<&str> = query.split_whitespace().collect();
+                    let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(8).min(50) as usize;
+
+                    let all = codememory_prime::tools::list_all_tools();
+                    let mut matches: Vec<Value> = all
+                        .into_iter()
+                        .filter(|t| {
+                            if tokens.is_empty() {
+                                return true;
+                            }
+                            let text = t.to_string().to_lowercase();
+                            tokens.iter().any(|tok| text.contains(tok))
+                        })
+                        .take(limit)
+                        .collect();
+
+                    if matches.is_empty() {
+                        matches = codememory_prime::tools::list_all_tools().into_iter().take(limit).collect();
+                    }
+                    json!({ "status": "success", "matched_count": matches.len(), "tools": matches }).to_string()
+                }
+                "cmp_batch" => {
+                    let allow_mutating = args.get("allow_mutating").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let dry_run = args.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let stop_on_error = args.get("stop_on_error").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let steps = args.get("steps").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+
+                    let mut results = Vec::new();
+                    for (idx, step) in steps.iter().take(32).enumerate() {
+                        let tool = step.get("tool").and_then(|v| v.as_str()).unwrap_or("");
+                        let step_args = step.get("arguments").cloned().unwrap_or_else(|| json!({}));
+
+                        if tool == "cmp_batch" {
+                            results.push(json!({ "step": idx, "tool": tool, "status": "blocked", "reason": "Recursive cmp_batch calls are disallowed" }));
+                            if stop_on_error { break; }
+                            continue;
+                        }
+                        if is_mutating_step(tool, &step_args) && !allow_mutating {
+                            results.push(json!({
+                                "step": idx,
+                                "tool": tool,
+                                "status": "blocked_requires_approval",
+                                "requiresApproval": true,
+                                "reason": "Pass allow_mutating=true to run mutating tools in cmp_batch"
+                            }));
+                            if stop_on_error { break; }
+                            continue;
+                        }
+                        if dry_run {
+                            results.push(json!({ "step": idx, "tool": tool, "status": "dry_run_ok" }));
+                            continue;
+                        }
+                        match codememory_prime::tools::dispatch_tool_call(tool, &step_args, rt) {
+                            Some(out) => results.push(json!({ "step": idx, "tool": tool, "status": "ok", "output": out })),
+                            None => {
+                                results.push(json!({ "step": idx, "tool": tool, "status": "error", "error": format!("Unknown tool '{}'", tool) }));
+                                if stop_on_error { break; }
+                            }
+                        }
+                    }
+                    json!({ "status": "completed", "steps_run": results.len(), "results": results }).to_string()
+                }
+                _ => return handle_request(RpcRequest {
+                    jsonrpc: req.jsonrpc,
+                    id: req.id,
+                    method: "tools/call".to_string(),
+                    params: Some(params),
+                }, rt),
+            };
+
+            json!({
+                "content": [{ "type": "text", "text": result_text }]
+            })
+        }
+        _ => handle_request(req, rt),
+    }
+}
+
+fn run_home_audit(workspace: &str, json_mode: bool) {
+    let ws = Path::new(workspace);
+    let root_agents = ws.join("AGENTS.md").is_file();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let home_path = Path::new(&home);
+
+    let claude_json = home_path.join(".claude.json");
+    let claude_settings = home_path.join(".claude/settings.json");
+    let codex_cfg = home_path.join(".codex/config.toml");
+
+    let claude_settings_txt = std::fs::read_to_string(&claude_settings).unwrap_or_default();
+    let env_add_dirs = std::env::var("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD")
+        .ok()
+        .filter(|v| !v.is_empty());
+    let has_add_dir_rule_flag = env_add_dirs.as_deref() == Some("1")
+        || claude_settings_txt.contains("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD");
+
+    let mut repos_checked = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(ws) {
+        let mut names: Vec<_> = entries.flatten().filter(|e| e.path().is_dir()).collect();
+        names.sort_by_key(|e| e.file_name());
+        for entry in names {
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let p = entry.path();
+            if p.join(".git").exists() {
+                let instr: Vec<&str> = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]
+                    .into_iter()
+                    .filter(|f| p.join(f).is_file())
+                    .collect();
+                repos_checked.push(json!({
+                    "repo": name,
+                    "instruction_files": instr
+                }));
+            }
+        }
+    }
+
+    let report = json!({
+        "workspace": ws.display().to_string(),
+        "root_agents_md_present": root_agents,
+        "claude_json_present": claude_json.is_file(),
+        "claude_settings_present": claude_settings.is_file(),
+        "claude_additional_dir_md_enabled": has_add_dir_rule_flag,
+        "codex_config_present": codex_cfg.is_file(),
+        "git_repos_scanned": repos_checked.len(),
+        "repos": repos_checked,
+        "recommendations": if !has_add_dir_rule_flag {
+            vec!["Set CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 with --add-dir when launching Claude Code across multiple sibling repos under the Home Repo."]
+        } else {
+            Vec::<&str>::new()
+        }
+    });
+
+    if json_mode {
+        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+    } else {
+        println!("=== Sovereign Home Repo Instruction Audit ===");
+        println!("Workspace:             {}", ws.display());
+        println!("Root AGENTS.md:        {}", root_agents);
+        println!("Claude add-dir MD=1:   {}", has_add_dir_rule_flag);
+        println!("Codex config present:  {}", codex_cfg.is_file());
+        println!("Git repos discovered:  {}", repos_checked.len());
+    }
+}
 
 fn main() {
     tracing_subscriber::fmt()
@@ -89,6 +300,8 @@ fn main() {
                 println!("CodeMemoryPrime (CMP) - Unified Codebase Memory & Intelligence Engine");
                 println!("\nUsage:");
                 println!("  cmp                      Start MCP stdio JSON-RPC server (default)");
+                println!("  cmp --code-mode          Start 2-tool Code Mode MCP gateway (cmp_discover + cmp_batch)");
+                println!("  cmp home-audit [--json]  Read-only Home Repo cross-repo rule loading audit");
                 println!("  cmp serve                Start MCP stdio JSON-RPC server (explicit)");
                 println!("  cmp install [--all]      Auto-detect and configure Claude, Cursor, Windsurf, VS Code & Antigravity");
                 println!("  cmp status               Inspect installed binary, SQLite DB, Grimoire contracts & IDE wiring");
@@ -98,12 +311,27 @@ fn main() {
                 println!("\nNote: Automated multi-device cloud sync (Cloudflare R2, Tailscale daemon) is in CodeMemoryPrime-Pro (`cmp-pro`).");
                 return;
             }
+            "home-audit" | "--home-audit" => {
+                let json_mode = args.iter().any(|a| a == "--json");
+                let workspace = args
+                    .windows(2)
+                    .find(|w| w[0] == "--workspace")
+                    .map(|w| w[1].as_str())
+                    .unwrap_or("/home/rickieblevins/Projects");
+                run_home_audit(workspace, json_mode);
+                return;
+            }
             "serve" | "--serve" => {
                 // Proceed to start the MCP stdio JSON-RPC server below
             }
             _ => {}
         }
     }
+
+    let code_mode = args.iter().any(|a| a == "--code-mode")
+        || std::env::var("CMP_MODE")
+            .map(|v| v.eq_ignore_ascii_case("code_mode"))
+            .unwrap_or(false);
 
     let stdin = io::stdin();
     let mut stdout = io::stdout();
@@ -115,12 +343,20 @@ fn main() {
             if let Ok(req) = serde_json::from_str::<RpcRequest>(&line_str) {
                 // If the request has no 'id', it is a Notification per JSON-RPC 2.0 spec. Do NOT reply.
                 if req.id.is_none() || req.id == Some(Value::Null) {
-                    let _ = handle_request(req, &rt);
+                    if code_mode {
+                        let _ = handle_code_mode_request(req, &rt);
+                    } else {
+                        let _ = handle_request(req, &rt);
+                    }
                     continue;
                 }
 
                 let id = req.id.clone().unwrap_or(Value::Null);
-                let result = handle_request(req, &rt);
+                let result = if code_mode {
+                    handle_code_mode_request(req, &rt)
+                } else {
+                    handle_request(req, &rt)
+                };
                 
                 let is_error = result.get("error").is_some();
                 let res = if is_error {

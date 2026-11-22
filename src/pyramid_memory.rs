@@ -11,6 +11,7 @@ use chrono::Utc;
 use rusqlite::{params, Connection, Result as SqlResult};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -186,10 +187,89 @@ fn parse_row_to_node(row: &rusqlite::Row) -> rusqlite::Result<PyramidNode> {
     })
 }
 
-/// Executes hierarchical pathing:
-/// 1. Inspect Tier 0 (Apex) -> identifies candidate cluster.
-/// 2. Traverse Tier 1 (Cluster) -> identifies candidate leaf.
-/// 3. Fetch Tier 2 (Leaf) -> returns high-resolution payload.
+fn trigram_counts(text: &str) -> HashMap<String, f64> {
+    let chars: Vec<char> = text.to_lowercase().chars().collect();
+    let mut map = HashMap::new();
+    if chars.len() < 3 {
+        if !chars.is_empty() {
+            let s: String = chars.into_iter().collect();
+            map.insert(s, 1.0);
+        }
+        return map;
+    }
+    for win in chars.windows(3) {
+        let gram: String = win.iter().collect();
+        *map.entry(gram).or_insert(0.0) += 1.0;
+    }
+    map
+}
+
+pub fn trigram_cosine_sim(a: &str, b: &str) -> f64 {
+    let ca = trigram_counts(a);
+    let cb = trigram_counts(b);
+    if ca.is_empty() || cb.is_empty() {
+        return 0.0;
+    }
+    let mut dot = 0.0;
+    let mut na = 0.0;
+    let mut nb = 0.0;
+    for (k, &va) in &ca {
+        na += va * va;
+        if let Some(&vb) = cb.get(k) {
+            dot += va * vb;
+        }
+    }
+    for &vb in cb.values() {
+        nb += vb * vb;
+    }
+    let denom = (na * nb).sqrt();
+    if denom <= 1e-12 {
+        0.0
+    } else {
+        (dot / denom).clamp(0.0, 1.0)
+    }
+}
+
+fn score_pyramid_node(node: &PyramidNode, query_lower: &str, query_tokens: &[&str], include_payload: bool) -> i32 {
+    let title_lower = node.title.to_lowercase();
+    let summary_lower = node.summary.to_lowercase();
+    let payload_lower = if include_payload { node.payload.to_lowercase() } else { String::new() };
+
+    let mut lexical = 0i32;
+    for token in query_tokens {
+        if title_lower.contains(token) {
+            lexical += if include_payload { 15 } else { 10 };
+        }
+        if summary_lower.contains(token) {
+            lexical += if include_payload { 8 } else { 5 };
+        }
+        if include_payload && payload_lower.contains(token) {
+            lexical += 3;
+        }
+        for tag in &node.tags {
+            if tag.to_lowercase().contains(token) {
+                lexical += if include_payload { 10 } else { 8 };
+            }
+        }
+    }
+
+    let node_text = format!(
+        "{} {} {}",
+        title_lower,
+        summary_lower,
+        node.tags.join(" ").to_lowercase()
+    );
+    let semantic_boost = (trigram_cosine_sim(query_lower, &node_text)
+        * if include_payload { 25.0 } else { 20.0 })
+    .round() as i32;
+
+    lexical + semantic_boost
+}
+
+/// Executes hybrid hierarchical pathing:
+/// 1. Inspect Tier 0 (Apex) -> fetches Waypoint Clusters.
+/// 2. Score all Tier 1 Clusters (lexical + trigram similarity) and keep a Top-3 Beam.
+/// 3. Traverse leaves across the Top-3 Clusters to pick the strongest global (Cluster, Leaf).
 pub fn path_hierarchical_query(
     conn: &Connection,
     project: &str,
@@ -204,63 +284,43 @@ pub fn path_hierarchical_query(
     let apex = get_apex_node(conn, project)
         .ok_or_else(|| format!("No Tier 0 Apex node found for project '{}'", project))?;
 
-    // Step 2: Traverse to candidate Waypoint Cluster (Tier 1)
+    // Step 2: Score Tier 1 Waypoint Clusters & keep Top-3 Beam
     let clusters = get_child_nodes(conn, &apex.id);
     if clusters.is_empty() {
         return Err(format!("Apex node '{}' has no child clusters", apex.id));
     }
 
-    let mut best_cluster = &clusters[0];
-    let mut best_cluster_score = 0;
+    let mut scored_clusters: Vec<(&PyramidNode, i32)> = clusters
+        .iter()
+        .map(|c| (c, score_pyramid_node(c, &query_lower, &query_tokens, false)))
+        .collect();
+    scored_clusters.sort_by(|a, b| b.1.cmp(&a.1));
+    scored_clusters.truncate(3);
 
-    for cluster in &clusters {
-        let mut score = 0;
-        let title_lower = cluster.title.to_lowercase();
-        let summary_lower = cluster.summary.to_lowercase();
-
-        for token in &query_tokens {
-            if title_lower.contains(token) { score += 10; }
-            if summary_lower.contains(token) { score += 5; }
-            for tag in &cluster.tags {
-                if tag.to_lowercase().contains(token) { score += 8; }
+    // Step 3: Evaluate Tier 2 Bedrock Leaves across Top-3 beam
+    let mut best_pair: Option<(&PyramidNode, PyramidNode, i32)> = None;
+    for (cluster, cluster_score) in &scored_clusters {
+        let leaves = get_child_nodes(conn, &cluster.id);
+        for leaf in leaves {
+            let leaf_score = score_pyramid_node(&leaf, &query_lower, &query_tokens, true);
+            let combined_score = leaf_score + (*cluster_score / 2);
+            let replace = match &best_pair {
+                None => true,
+                Some((_, _, prev_score)) => combined_score > *prev_score,
+            };
+            if replace {
+                best_pair = Some((*cluster, leaf, combined_score));
             }
         }
-
-        if score > best_cluster_score {
-            best_cluster_score = score;
-            best_cluster = cluster;
-        }
     }
 
-    // Step 3: Traverse to candidate Bedrock Leaf (Tier 2)
-    let leaves = get_child_nodes(conn, &best_cluster.id);
-    if leaves.is_empty() {
-        return Err(format!("Cluster '{}' has no child leaves", best_cluster.id));
-    }
-
-    let mut best_leaf = &leaves[0];
-    let mut best_leaf_score = 0;
-
-    for leaf in &leaves {
-        let mut score = 0;
-        let title_lower = leaf.title.to_lowercase();
-        let summary_lower = leaf.summary.to_lowercase();
-        let payload_lower = leaf.payload.to_lowercase();
-
-        for token in &query_tokens {
-            if title_lower.contains(token) { score += 15; }
-            if summary_lower.contains(token) { score += 8; }
-            if payload_lower.contains(token) { score += 3; }
-            for tag in &leaf.tags {
-                if tag.to_lowercase().contains(token) { score += 10; }
-            }
-        }
-
-        if score > best_leaf_score {
-            best_leaf_score = score;
-            best_leaf = leaf;
-        }
-    }
+    let (best_cluster, best_leaf, _) = best_pair.ok_or_else(|| {
+        format!(
+            "No child leaves found across top-{} clusters under Apex '{}'",
+            scored_clusters.len(),
+            apex.id
+        )
+    })?;
 
     let elapsed = start.elapsed().as_micros();
     let total_path_tokens = apex.token_count + best_cluster.token_count + best_leaf.token_count;
@@ -279,6 +339,38 @@ pub fn path_hierarchical_query(
         traversal_hops: 2, // Apex -> Cluster -> Leaf
         traversal_micros: elapsed,
     })
+}
+
+/// Walks parent_id links upward (up to 6 hops) to reconstruct [Apex, Waypoint, Leaf].
+pub fn bottom_up_pyramid_context(conn: &Connection, node_id: &str) -> Result<Vec<PyramidNode>, String> {
+    let _ = init_pyramid_tables(conn);
+    let mut chain = Vec::new();
+    let mut visited = HashSet::new();
+    let mut current_id = Some(node_id.to_string());
+
+    for _ in 0..6 {
+        let Some(id) = current_id else {
+            break;
+        };
+        if !visited.insert(id.clone()) {
+            break;
+        }
+        let node = conn
+            .query_row(
+                "SELECT id, project_name, tier, parent_id, title, summary, payload, token_count, decay_weight, tags, hmac_signature, created_at, updated_at
+                 FROM pyramid_memory_nodes
+                 WHERE id = ?1",
+                params![id],
+                |row| parse_row_to_node(row),
+            )
+            .map_err(|_| format!("Pyramid node '{}' not found", id))?;
+
+        current_id = node.parent_id.clone();
+        chain.push(node);
+    }
+
+    chain.reverse();
+    Ok(chain)
 }
 
 /// Baseline Flat Memory Query for benchmarking comparisons
@@ -451,5 +543,71 @@ mod tests {
         assert_eq!(res.selected_leaf_id, "LEAF-REVERSEBLOCK");
         assert!(res.total_path_tokens < 300);
         assert!(res.traversal_micros > 0 || res.traversal_hops == 2);
+    }
+
+    #[test]
+    fn test_top_k_beam_recovers_cross_cluster_leaf() {
+        let conn = Connection::open_in_memory().unwrap();
+        seed_codememory_pyramid(&conn).unwrap();
+
+        // Cluster A has an extra decoy keyword "system" in title, while target leaf lives under CLUSTER-AUDIT
+        let decoy_cluster = PyramidNode {
+            id: "CLUSTER-DECOY".to_string(),
+            project_name: "CodeMemoryPrime".to_string(),
+            tier: 1,
+            parent_id: Some("APEX-CMP".to_string()),
+            title: "System Ledger System Overview".to_string(),
+            summary: "Generic system wrapper module".to_string(),
+            payload: "Decoy payload".to_string(),
+            token_count: 10,
+            decay_weight: 1.0,
+            tags: vec!["system".to_string()],
+            hmac_signature: compute_pyramid_hmac("CLUSTER-DECOY", "CodeMemoryPrime", 1, "Decoy", "Decoy payload"),
+            created_at: Utc::now().to_rfc3339(),
+            updated_at: Utc::now().to_rfc3339(),
+        };
+        store_pyramid_node(&conn, &decoy_cluster).unwrap();
+
+        let decoy_leaf = PyramidNode {
+            id: "LEAF-DECOY".to_string(),
+            project_name: "CodeMemoryPrime".to_string(),
+            tier: 2,
+            parent_id: Some("CLUSTER-DECOY".to_string()),
+            title: "Unrelated helper".to_string(),
+            summary: "Nothing to do with gates".to_string(),
+            payload: "noop".to_string(),
+            token_count: 5,
+            decay_weight: 1.0,
+            tags: vec![],
+            hmac_signature: compute_pyramid_hmac("LEAF-DECOY", "CodeMemoryPrime", 2, "DecoyLeaf", "noop"),
+            created_at: Utc::now().to_rfc3339(),
+            updated_at: Utc::now().to_rfc3339(),
+        };
+        store_pyramid_node(&conn, &decoy_leaf).unwrap();
+
+        let res = path_hierarchical_query(&conn, "CodeMemoryPrime", "system task_gates contracts").unwrap();
+        assert_eq!(res.selected_cluster_id, "CLUSTER-AUDIT");
+        assert_eq!(res.selected_leaf_id, "LEAF-TASK-GATES");
+    }
+
+    #[test]
+    fn test_trigram_similarity_matches_morphological_variants() {
+        let sim = trigram_cosine_sim("authorization", "authorize");
+        assert!(sim > 0.5, "Expected morphological trigram sim > 0.5, got {}", sim);
+    }
+
+    #[test]
+    fn test_bottom_up_pyramid_context_reconstructs_full_frame() {
+        let conn = Connection::open_in_memory().unwrap();
+        seed_codememory_pyramid(&conn).unwrap();
+
+        let chain = bottom_up_pyramid_context(&conn, "LEAF-REVERSEBLOCK").unwrap();
+        assert_eq!(chain.len(), 3);
+        assert_eq!(chain[0].tier, 0);
+        assert_eq!(chain[0].id, "APEX-CMP");
+        assert_eq!(chain[1].tier, 1);
+        assert_eq!(chain[1].id, "CLUSTER-SEARCH");
+        assert_eq!(chain[2].tier, 2);
+        assert_eq!(chain[2].id, "LEAF-REVERSEBLOCK");
     }
 }
