@@ -9,11 +9,12 @@ pub fn open_db(db_path: &str) -> Result<Connection> {
         std::fs::create_dir_all(parent).unwrap_or(());
     }
 
-    let conn = Connection::open(db_path)?;
+    let conn = Connection::open(db_path)?; // SAFE_DB_OPEN: canonical open_db opener
     conn.busy_timeout(Duration::from_millis(10_000))?;
     let _ = conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA busy_timeout = 10000;
+         PRAGMA wal_autocheckpoint = 1000;
          PRAGMA synchronous = NORMAL;
          PRAGMA temp_store = MEMORY;",
     );

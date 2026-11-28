@@ -104,7 +104,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
 
                 info!("Indexing {} files for project '{}'", file_paths.len(), project);
 
-                if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+                if let Ok(conn) = crate::db::open_db(&db_path) {
                     let mut existing_embeddings: std::collections::HashMap<(String, String), (String, Vec<u8>)> = std::collections::HashMap::new();
                     if let Ok(mut stmt) = conn.prepare("SELECT file_path, name, chunk_hash, embedding FROM code_chunks WHERE project_name = ?1") {
                         if let Ok(mut rows) = stmt.query(rusqlite::params![project]) {
@@ -201,7 +201,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
                 llm::generate_embedding(query).await.unwrap_or_else(|_| Vec::new())
             });
 
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match search::query_hybrid_codebase(&conn, query, &embedding, project, limit) {
                     Ok(results) => {
                         if results.is_empty() {
@@ -256,7 +256,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
             let fmt = params.get("output_format").and_then(|s| s.as_str()).unwrap_or("text");
             let db_path = get_db_path();
 
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let mut sql = "SELECT source_file, import_path FROM code_dependencies".to_string();
                 let params_vec: Vec<&dyn rusqlite::ToSql> = if project != "all" {
                     sql.push_str(" WHERE project_name = ?1");

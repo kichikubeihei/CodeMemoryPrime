@@ -352,7 +352,7 @@ fn main() {
             "research" | "--research" => {
                 let keyword = args.get(2).map(|s| s.as_str()).unwrap_or("");
                 let db_path = codememory_prime::get_db_path();
-                if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+                if let Ok(conn) = codememory_prime::db::open_db(&db_path) {
                     match codememory_prime::research_vault::query_research(&conn, "all", keyword, 10) {
                         Ok(recs) => {
                             if recs.is_empty() {

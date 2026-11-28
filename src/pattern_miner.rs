@@ -1,6 +1,6 @@
 use crate::get_db_path;
 use chrono::Utc;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Result};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -18,7 +18,7 @@ pub struct PatternRecord {
 
 pub fn log_pattern(project_name: &str, pattern_type: &str, description: &str, snippet: &str, outcome: &str) -> Result<()> {
     let db_path = get_db_path();
-    let conn = Connection::open(db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     // Check if pattern already logged
     let mut stmt = conn.prepare(
@@ -61,7 +61,7 @@ fn map_row(row: &rusqlite::Row) -> rusqlite::Result<PatternRecord> {
 
 pub fn search_patterns(project_name: &str, pattern_type: Option<&str>) -> Result<Vec<PatternRecord>> {
     let db_path = get_db_path();
-    let conn = Connection::open(db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     let mut records = Vec::new();
     if let Some(pt) = pattern_type {

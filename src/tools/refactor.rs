@@ -14,7 +14,7 @@ async fn get_framework_context(code: &str) -> String {
     };
     
     let db_path = crate::get_db_path();
-    let conn = match rusqlite::Connection::open(&db_path) {
+    let conn = match crate::db::open_db(&db_path) {
         Ok(c) => c,
         Err(_) => return String::new(),
     };

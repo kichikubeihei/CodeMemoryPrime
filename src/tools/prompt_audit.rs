@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use tokio::runtime::Runtime;
 use crate::get_db_path;
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use std::fs;
 
 pub fn list_schemas() -> Vec<Value> {
@@ -125,7 +125,7 @@ fn handle_audit_prompt_quality(params: &Value) -> String {
 
     // Auto-discover LLM prompts across indexed codebase
     let db_path = get_db_path();
-    let conn = match Connection::open(&db_path) {
+    let conn = match crate::db::open_db(&db_path) {
         Ok(c) => c,
         Err(e) => return format!("Database Error: Unable to open database at '{}': {}", db_path, e),
     };

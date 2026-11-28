@@ -69,7 +69,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
 
             if source.starts_with("http://") || source.starts_with("https://") {
                 let blocks = rt.block_on(async { scraper::scrape_web_docs(source).await });
-                if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+                if let Ok(conn) = crate::db::open_db(&db_path) {
                     for block in &blocks {
                         let emb = rt.block_on(async { llm::generate_embedding(&block.content).await.unwrap_or_default() });
                         let blob = db::vector_to_blob(&emb);
@@ -96,7 +96,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
                 }
             } else {
                 let blocks = scraper::parse_local_markdown_docs(source);
-                if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+                if let Ok(conn) = crate::db::open_db(&db_path) {
                     for block in &blocks {
                         let emb = rt.block_on(async { llm::generate_embedding(&block.content).await.unwrap_or_default() });
                         let blob = db::vector_to_blob(&emb);
@@ -131,7 +131,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
 
             let query_emb = rt.block_on(async { llm::generate_embedding(query).await.unwrap_or_default() });
 
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let docs = crate::search::query_hybrid_documentation(&conn, query, &query_emb, category, limit).unwrap_or_default();
                 if docs.is_empty() {
                     Some(format!("No framework documentation found for query '{}'.", query))

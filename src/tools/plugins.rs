@@ -99,7 +99,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
             let io_spec = params.get("io_specifications").and_then(|s| s.as_str()).unwrap_or("");
 
             let db_path = get_db_path();
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let id = uuid::Uuid::new_v4().to_string();
                 let content_to_embed = format!("Plugin: {}\nDescription: {}\nIO: {}", pname, desc, io_spec);
                 let emb = rt.block_on(async { llm::generate_embedding(&content_to_embed).await.unwrap_or_default() });
@@ -122,7 +122,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
             let reqs = params.get("project_requirements").and_then(|s| s.as_str()).unwrap_or("");
             let db_path = get_db_path();
 
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let mut stmt = conn.prepare("SELECT plugin_name, description, io_specifications FROM plugin_catalog_fts WHERE plugin_catalog_fts MATCH ?1 LIMIT 5").unwrap();
                 let mut rows = stmt.query(rusqlite::params![reqs]).unwrap();
                 let mut out = format!("Recommended plugins for requirements '{}':\n\n", reqs);
@@ -149,7 +149,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
             let accuracy = params.get("accuracy_notes").and_then(|s| s.as_str()).unwrap_or("");
 
             let db_path = get_db_path();
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let id = uuid::Uuid::new_v4().to_string();
                 let today = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
                 let _ = conn.execute(
@@ -165,7 +165,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
             let project = params.get("project_name").and_then(|s| s.as_str()).unwrap_or("");
             let db_path = get_db_path();
 
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let mut stmt = conn.prepare("SELECT SUM(tokens_used), SUM(tokens_without_memory), SUM(token_savings) FROM token_analytics WHERE project_name = ?1").unwrap();
                 let mut rows = stmt.query(rusqlite::params![project]).unwrap();
                 if let Ok(Some(row)) = rows.next() {

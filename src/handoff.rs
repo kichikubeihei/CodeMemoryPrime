@@ -1,6 +1,6 @@
 use crate::get_db_path;
 use chrono::Utc;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{params, Result};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -17,7 +17,7 @@ pub struct SessionHandoff {
 
 pub fn save_session_handoff(handoff: &SessionHandoff) -> Result<()> {
     let db_path = get_db_path();
-    let conn = Connection::open(db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     // Ensure prohibited_repetition column exists
     let _ = conn.execute("ALTER TABLE session_handoffs ADD COLUMN prohibited_repetition TEXT", []);
@@ -46,7 +46,7 @@ pub fn save_session_handoff(handoff: &SessionHandoff) -> Result<()> {
 
 pub fn load_session_handoff(project_name: &str) -> Result<Option<SessionHandoff>> {
     let db_path = get_db_path();
-    let conn = Connection::open(db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     // Ensure prohibited_repetition column exists
     let _ = conn.execute("ALTER TABLE session_handoffs ADD COLUMN prohibited_repetition TEXT", []);

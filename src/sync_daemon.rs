@@ -61,7 +61,7 @@ pub async fn run_sync_daemon(port: u16) -> Result<(), String> {
             } else if method == "GET" && path == "/api/memory/deltas" {
                 let db_path = crate::get_db_path();
                 let mut all = Vec::new();
-                if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+                if let Ok(conn) = crate::db::open_db(&db_path) {
                     if let Ok(local) = export_memory_delta(&conn, "daemon") {
                         all.push(local);
                     }
@@ -78,7 +78,7 @@ pub async fn run_sync_daemon(port: u16) -> Result<(), String> {
                     Ok(pkg) => {
                         let db_path = crate::get_db_path();
                         let mut merged = 0;
-                        if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+                        if let Ok(conn) = crate::db::open_db(&db_path) {
                             if let Ok(rep) = import_memory_delta(&conn, &pkg) {
                                 merged = rep.handoffs_merged + rep.research_merged + rep.solutions_merged;
                             }

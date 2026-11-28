@@ -54,7 +54,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
             let db_path = get_db_path();
             let _ = db::init_database(&db_path);
 
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let entry_id = uuid::Uuid::new_v4().to_string();
                 let today = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
 
@@ -80,7 +80,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
                 llm::generate_embedding(query).await.unwrap_or_default()
             });
 
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let facts = crate::search::query_consolidated_facts(&conn, query, &query_emb, project, limit).unwrap_or_default();
 
                 let mut out = format!("=== Memory Search Results for '{}' ===\n\n", query);
@@ -122,7 +122,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
             let project = params.get("project_name").and_then(|s| s.as_str()).unwrap_or("");
             let db_path = get_db_path();
 
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let mut entries = Vec::new();
                 if let Ok(mut stmt) = conn.prepare("SELECT id, user_request, ai_response FROM journal_entries WHERE project_name = ?1 AND consolidated = 0 LIMIT 20") {
                     if let Ok(mut rows) = stmt.query(rusqlite::params![project]) {

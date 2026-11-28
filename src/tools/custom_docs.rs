@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use tokio::runtime::Runtime;
 use crate::{get_db_path, db, llm};
-use rusqlite::{Connection, params};
+use rusqlite::params;
 use std::fs;
 use std::path::Path;
 
@@ -77,7 +77,7 @@ fn handle_index_custom_documents(params: &Value, rt: &Runtime) -> String {
     }
 
     let db_path = get_db_path();
-    let conn = match Connection::open(&db_path) {
+    let conn = match crate::db::open_db(&db_path) {
         Ok(c) => c,
         Err(e) => return format!("Database Error: Unable to open database at '{}': {}", db_path, e),
     };

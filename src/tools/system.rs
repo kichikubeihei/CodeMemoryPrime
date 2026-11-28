@@ -55,7 +55,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
                 }
             });
 
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let projects_summary: Vec<String> = conn.prepare(
                     "SELECT project_name, COUNT(DISTINCT file_path), COUNT(*) FROM code_chunks GROUP BY project_name"
                 ).map(|mut stmt| {
@@ -105,7 +105,7 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
                 Some("Error: 'project_name' is required.".to_string())
             } else {
                 let db_path = get_db_path();
-                if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+                if let Ok(conn) = crate::db::open_db(&db_path) {
                     let file_summary: Vec<String> = conn.prepare(
                         "SELECT DISTINCT file_name, chunk_type, summary FROM code_chunks WHERE project_name = ?1 LIMIT 25"
                     ).map(|mut stmt| {

@@ -271,7 +271,7 @@ pub fn run_sync_memory(endpoint: Option<&str>, _rt: &Runtime) -> String {
     out.push_str("\n2. Exporting Local Memory Delta Package...\n");
     let db_path = crate::get_db_path();
     let _ = crate::db::init_database(&db_path);
-    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+    if let Ok(conn) = crate::db::open_db(&db_path) {
         let hostname = std::env::var("HOSTNAME").unwrap_or_else(|_| "localhost".to_string());
         match crate::mesh_sync::export_memory_delta(&conn, &hostname) {
             Ok(delta) => {
@@ -319,7 +319,7 @@ pub fn dispatch_tool_call(name: &str, params: &Value, rt: &Runtime) -> Option<St
 
             let db_path = crate::get_db_path();
             let _ = crate::db::init_database(&db_path);
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match crate::research_vault::record_research(&conn, media_url, title, media_type, target_project, key_takeaways, proposed_upgrades) {
                     Ok(rec) => {
                         let short_hmac = if rec.hmac_signature.len() >= 12 { &rec.hmac_signature[..12] } else { &rec.hmac_signature };
@@ -340,7 +340,7 @@ pub fn dispatch_tool_call(name: &str, params: &Value, rt: &Runtime) -> Option<St
 
             let db_path = crate::get_db_path();
             let _ = crate::db::init_database(&db_path);
-            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match crate::research_vault::query_research(&conn, proj, keyword, limit) {
                     Ok(records) => {
                         if records.is_empty() {

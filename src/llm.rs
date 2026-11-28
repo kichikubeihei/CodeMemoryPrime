@@ -25,7 +25,7 @@ pub fn get_ringer_cache(model: &str, prompt: &str) -> Option<String> {
 
     let db_path = crate::get_db_path();
     let _ = crate::db::init_database(&db_path);
-    let conn = rusqlite::Connection::open(&db_path).ok()?;
+    let conn = crate::db::open_db(&db_path).ok()?;
     let hash = compute_prompt_hash(model, prompt);
 
     let result: Option<(String, i64)> = conn
@@ -63,7 +63,7 @@ pub fn save_ringer_cache(model: &str, prompt: &str, response: &str) {
 
     let db_path = crate::get_db_path();
     let _ = crate::db::init_database(&db_path);
-    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+    if let Ok(conn) = crate::db::open_db(&db_path) {
         let hash = compute_prompt_hash(model, prompt);
         let timestamp = chrono::Utc::now().to_rfc3339();
         let tokens_saved = (prompt.len() / 4) as i64;
@@ -276,7 +276,7 @@ pub fn get_config_from_db_or_env() -> LlmConfig {
     let _ = crate::db::init_database(&db_path);
     let mut config = LlmConfig::default();
 
-    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+    if let Ok(conn) = crate::db::open_db(&db_path) {
         let get_setting = |key: &str| -> Option<String> {
             conn.query_row(
                 "SELECT value FROM system_settings WHERE key = ?1",
@@ -322,7 +322,7 @@ pub fn get_config_from_db_or_env() -> LlmConfig {
 pub fn save_config_to_db(config: &LlmConfig) -> Result<()> {
     let db_path = std::env::var("HOME").unwrap_or("/tmp".to_string()) + "/.coder_memory.db";
     let _ = crate::db::init_database(&db_path);
-    let conn = rusqlite::Connection::open(&db_path)?;
+    let conn = crate::db::open_db(&db_path)?;
 
     let settings = vec![
         ("llm_provider", config.provider.clone()),

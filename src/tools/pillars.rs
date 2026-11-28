@@ -1,4 +1,3 @@
-use rusqlite::Connection;
 use serde_json::{json, Value};
 use tokio::runtime::Runtime;
 use std::sync::LazyLock;
@@ -353,7 +352,7 @@ fn handle_cmp_search(params: &Value, rt: &Runtime) -> String {
         let min_urgency = params.get("min_urgency").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
         let limit = params.get("limit").and_then(|v| v.as_u64()).unwrap_or(15) as usize;
 
-        if let Ok(conn) = Connection::open(&db_path) {
+        if let Ok(conn) = crate::db::open_db(&db_path) {
             let hotspots = crate::complexity_radar::query_complexity_hotspots(&conn, project, min_urgency, limit);
             return json!({
                 "status": "success",
@@ -372,7 +371,7 @@ fn handle_cmp_search(params: &Value, rt: &Runtime) -> String {
     if action == "file_metrics" {
         let target = params.get("target_file").and_then(|s| s.as_str()).unwrap_or("");
         let db_path = get_db_path();
-        if let Ok(conn) = Connection::open(&db_path) {
+        if let Ok(conn) = crate::db::open_db(&db_path) {
             let row = conn.query_row(
                 "SELECT total_lines, function_count, max_nesting_depth, file_inputs, file_outputs, afferent_coupling, efferent_coupling, instability_index, token_cost, optimization_status FROM file_metrics WHERE file_path = ?1",
                 rusqlite::params![target],
@@ -416,7 +415,7 @@ fn handle_cmp_search(params: &Value, rt: &Runtime) -> String {
     // 2. Dead-end interception
     let db_path = get_db_path();
     let mut dead_ends_detected = Vec::new();
-    if let Ok(conn) = Connection::open(&db_path) {
+    if let Ok(conn) = crate::db::open_db(&db_path) {
         if let Ok(records) = crate::failure_vault::query_vault_dead_ends(&conn, query, 0.8) {
             for r in records {
                 dead_ends_detected.push(json!({
@@ -491,7 +490,7 @@ fn handle_cmp_architect(params: &Value, _rt: &Runtime) -> String {
                 zero_cls_a11y_score: 100,
             };
 
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let valid_from = params.get("valid_from").and_then(|s| s.as_str());
                 let valid_until = params.get("valid_until").and_then(|s| s.as_str());
                 let supersedes = params.get("supersedes").and_then(|s| s.as_str());
@@ -508,7 +507,7 @@ fn handle_cmp_architect(params: &Value, _rt: &Runtime) -> String {
         "query_solution_vault" => {
             let query = params.get("query_term").and_then(|s| s.as_str()).unwrap_or("");
             let as_of = params.get("as_of").and_then(|s| s.as_str());
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match crate::solution_vault::query_vault_solution(&conn, query, 0.8, as_of) {
                     Ok(Some(record)) => json!({ "status": "success", "solutions_count": 1, "solution": record }).to_string(),
                     Ok(None) => json!({ "status": "success", "solutions_count": 0, "solutions": [] }).to_string(),
@@ -528,7 +527,7 @@ fn handle_cmp_architect(params: &Value, _rt: &Runtime) -> String {
             let severity = params.get("fatal_severity").and_then(|s| s.as_str()).unwrap_or("FATAL_CRASH");
             let alternative = params.get("suggested_alternative").and_then(|s| s.as_str()).unwrap_or("");
 
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match crate::failure_vault::store_vault_failure(
                     &conn, sig, domain, approach, error, root_cause, env, severity, alternative, 90
                 ) {
@@ -541,7 +540,7 @@ fn handle_cmp_architect(params: &Value, _rt: &Runtime) -> String {
         }
         "query_dead_ends" => {
             let query = params.get("query_term").and_then(|s| s.as_str()).unwrap_or("");
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let res: rusqlite::Result<Vec<crate::failure_vault::FailureRecord>> = crate::failure_vault::query_vault_dead_ends(&conn, query, 0.8);
                 match res {
                     Ok(records) => json!({ "status": "success", "dead_ends_count": records.len(), "dead_ends": records }).to_string(),
@@ -606,7 +605,7 @@ fn handle_cmp_architect(params: &Value, _rt: &Runtime) -> String {
             let algo_id = params.get("algorithm_id").and_then(|s| s.as_str());
             let lang = params.get("language").and_then(|s| s.as_str());
             let db_path = get_db_path();
-            let spells = if let Ok(conn) = Connection::open(&db_path) {
+            let spells = if let Ok(conn) = crate::db::open_db(&db_path) {
                 crate::grimoire::query_collective_spells(&conn, algo_id, lang).unwrap_or_default()
             } else {
                 Vec::new()
@@ -724,7 +723,7 @@ fn handle_cmp_audit(params: &Value, _rt: &Runtime) -> String {
         "mine_repo_solutions" => {
             let path = params.get("repo_path").and_then(|s| s.as_str()).unwrap_or(".");
             let db_path = get_db_path();
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let vaulted = crate::solution_miner::scan_and_vault_repo_solutions(path, project, &conn);
                 json!({ "status": "success", "solutions_mined": vaulted.len(), "vaulted_solution_ids": vaulted }).to_string()
             } else {
@@ -744,7 +743,7 @@ fn handle_cmp_audit(params: &Value, _rt: &Runtime) -> String {
             let client_key = params.get("client_pubkey").and_then(|s| s.as_str()).unwrap_or("local-key");
             let auto_harvest = params.get("auto_harvest").and_then(|v| v.as_bool()).unwrap_or(true);
             let db_path = get_db_path();
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 let report = crate::grimoire::GrimoireGauntlet::run_challenge(
                     &conn,
                     algo_id,
@@ -774,7 +773,7 @@ fn handle_cmp_audit(params: &Value, _rt: &Runtime) -> String {
             let exec_time = params.get("execution_time_us").and_then(|v| v.as_f64()).unwrap_or(1.0);
             let contracts_passed = params.get("contracts_passed").and_then(|v| v.as_u64()).unwrap_or(1) as usize;
             let db_path = get_db_path();
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match crate::grimoire::inscribe_winning_spell(&conn, algo_id, lang, code, author, exec_time, contracts_passed) {
                     Ok(spell) => json!({ "status": "success", "harvested_spell": spell }).to_string(),
                     Err(e) => json!({ "error": e.to_string() }).to_string(),
@@ -861,7 +860,7 @@ fn handle_cmp_system(params: &Value, _rt: &Runtime) -> String {
             let status = params.get("status").and_then(|s| s.as_str()).unwrap_or("completed");
             let details = params.get("details").and_then(|s| s.as_str());
 
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match crate::session_observations::record_observation(
                     &conn, None, project, tool_name, target_file, summary, status, details
                 ) {
@@ -874,7 +873,7 @@ fn handle_cmp_system(params: &Value, _rt: &Runtime) -> String {
         }
         "search_observations" | "get_session_timeline" => {
             let limit = params.get("limit").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match crate::session_observations::get_session_timeline(&conn, project, limit) {
                     Ok(timeline) => json!({ "status": "success", "timeline_count": timeline.len(), "timeline": timeline }).to_string(),
                     Err(e) => json!({ "error": e.to_string() }).to_string(),
@@ -889,7 +888,7 @@ fn handle_cmp_system(params: &Value, _rt: &Runtime) -> String {
             let takeaways = params.get("key_takeaways").and_then(|s| s.as_str()).unwrap_or("");
             let upgrades = params.get("proposed_upgrades").and_then(|s| s.as_str()).unwrap_or("");
 
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match crate::research_vault::record_research(&conn, url, title, "technical_research", project, takeaways, upgrades) {
                     Ok(rec) => json!({ "status": "success", "research_id": rec.id, "title": rec.title }).to_string(),
                     Err(e) => json!({ "error": e.to_string() }).to_string(),
@@ -902,7 +901,7 @@ fn handle_cmp_system(params: &Value, _rt: &Runtime) -> String {
             let keyword = params.get("query").or_else(|| params.get("keyword")).and_then(|s| s.as_str()).unwrap_or("");
             let limit = params.get("limit").and_then(|v| v.as_u64()).unwrap_or(5) as usize;
 
-            if let Ok(conn) = Connection::open(&db_path) {
+            if let Ok(conn) = crate::db::open_db(&db_path) {
                 match crate::research_vault::query_research(&conn, project, keyword, limit) {
                     Ok(records) => json!({ "status": "success", "records_count": records.len(), "records": records }).to_string(),
                     Err(e) => json!({ "error": e.to_string() }).to_string(),
@@ -920,7 +919,7 @@ fn handle_cmp_system(params: &Value, _rt: &Runtime) -> String {
         }
         "sync_grimoire_collective" => {
             let db_path = get_db_path();
-            let spells = if let Ok(conn) = Connection::open(&db_path) {
+            let spells = if let Ok(conn) = crate::db::open_db(&db_path) {
                 crate::grimoire::query_collective_spells(&conn, None, None).unwrap_or_default()
             } else {
                 Vec::new()
