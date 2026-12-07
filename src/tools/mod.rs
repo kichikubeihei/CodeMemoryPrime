@@ -187,8 +187,8 @@ pub fn run_preflight_audit(rt: &Runtime) -> String {
     // 1. License Check
     let lic_status = crate::license::check_license_key(None);
     match lic_status {
-        crate::license::LicenseStatus::ValidCommercial { licensee, seats, expires, license_type } => {
-            out.push_str(&format!(" [✔] **License**: Valid {} License (Licensee: {}, Seats: {}, Expires: {})\n", license_type, licensee, seats, expires));
+        crate::license::LicenseStatus::ValidCommercial { licensee, seats, expires, license_type, alg, .. } => {
+            out.push_str(&format!(" [✔] **License**: Valid {} License (Licensee: {}, Seats: {}, Alg: {}, Expires: {})\n", license_type, licensee, seats, alg, expires));
         }
         crate::license::LicenseStatus::FreeTier { message } => {
             out.push_str(&format!(" [ℹ] **License**: Free Tier ({})\n", message));

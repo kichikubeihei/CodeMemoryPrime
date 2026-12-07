@@ -78,8 +78,8 @@ pub fn handle_call(name: &str, params: &Value, rt: &Runtime) -> Option<String> {
                 let lic_status = license::check_license_key(None);
                 let lic_str = match lic_status {
                     license::LicenseStatus::FreeTier { message } => message,
-                    license::LicenseStatus::ValidCommercial { licensee, seats, expires, license_type } => {
-                        format!("Valid {} License ({}) - {} seats (Expires: {})", license_type, licensee, seats, expires)
+                    license::LicenseStatus::ValidCommercial { licensee, seats, expires, license_type, alg, .. } => {
+                        format!("Valid {} License ({}) - {} seats [alg: {}] (Expires: {})", license_type, licensee, seats, alg, expires)
                     },
                     license::LicenseStatus::Expired { licensee, expires } => {
                         format!("Expired Commercial License for {} (Expired on: {})", licensee, expires)
