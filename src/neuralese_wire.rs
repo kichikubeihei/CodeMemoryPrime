@@ -345,7 +345,11 @@ fn extract_row_array_and_meta(val: &Value) -> Option<ExtractedRows<'_>> {
             Value::Bool(b) => {
                 meta.insert(k.clone(), b.to_string());
             }
-            _ => {}
+            // Refuse lossy compaction if rich nested objects, arrays, or long strings would be dropped.
+            Value::String(_) => return None,
+            Value::Object(m) if !m.is_empty() => return None,
+            Value::Array(a) if !a.is_empty() => return None,
+            Value::Object(_) | Value::Array(_) | Value::Null => {}
         }
     }
     Some((rows, meta))
