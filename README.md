@@ -1,91 +1,88 @@
-# CodeMemoryPrime Core (`codememory-prime`)
+# CodeMemoryPrime (`cmp` / `cmp-pro`)
 
 [![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](https://www.rust-lang.org/)
 [![License: BSL-1.1](https://img.shields.io/badge/License-BSL_1.1-blue.svg)](LICENSE.md)
-[![Model Context Protocol](https://img.shields.io/badge/MCP-2.0_Stateless-blueviolet)](https://modelcontextprotocol.io/)
-[![Zero Cloud Dependencies](https://img.shields.io/badge/SQLite-Bundled_FTS5_%2B_AST-success)](https://github.com/kichikubeihei/CodeMemoryPrime)
+[![MCP: 2.0 Operator](https://img.shields.io/badge/MCP-2.0_Operator-blueviolet)](https://modelcontextprotocol.io/)
+[![npm: codememory-prime](https://img.shields.io/badge/npm-codememory--prime%401.2.0-cb3837)](https://www.npmjs.com/package/codememory-prime)
+[![Platforms: Linux | macOS | Windows](https://img.shields.io/badge/Platforms-Linux%20%7C%20macOS%20%7C%20Windows%20%28Zero%20FUSE%29-success)](https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest)
+[![SQLite: Bundled FTS5 + AST](https://img.shields.io/badge/SQLite-Bundled_FTS5_%2B_AST-informational)](https://github.com/kichikubeihei/CodeMemoryPrime)
 
-**CodeMemoryPrime Core (`cmp`)** is a bare-metal, high-performance Rust memory, graph, and AST intelligence engine for AI coding assistants. It equips agents across **Claude Desktop, Cursor, Windsurf, Claude Code CLI, VS Code (Roo Code / Cline), and Google Antigravity** with **persistent architectural memory, sub-millisecond AST symbol discovery, proactive dead-end interception, and 70–85% token-quota reduction**.
+> **Cut MCP tool schema bloat by 96.57% (`~508`–`527` tokens idle across 39 cartridges / 111 tools) in pure Rust on Linux, macOS, and Windows — zero `/dev/fuse` required.**
 
-🌐 **Official Website & Pro Edition**: [https://codememoryprime.com](https://codememoryprime.com)  
-📖 **Step-by-Step Beginner Setup Guide**: [BEGINNER_SETUP_GUIDE.md](BEGINNER_SETUP_GUIDE.md)
+Cross-platform `mcpfs` alternative & local SQLite AST symbol memory (`-97.27%` cloud file tokens, `0.02 ms` FTS5 recall, 1,020 offline Grimoire spells) for **Claude Code, Claude Desktop, Cursor, Windsurf, VS Code (Roo/Cline), and Antigravity**. Pre-installed **`core.onboarding`** lets your AI scan your machine and convert existing raw MCP servers into lazy-loaded cartridges dry-run-first.
+
+🌐 **Website**: [codememoryprime.com](https://codememoryprime.com) | 📦 **Releases (v1.2.0)**: [GitHub Releases](https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest) | 📚 **npm**: [`codememory-prime`](https://www.npmjs.com/package/codememory-prime) | 📖 **Beginner Guide**: [BEGINNER_SETUP_GUIDE.md](BEGINNER_SETUP_GUIDE.md)
 
 ---
 
-## ⚡ 1-Command Universal Installation
+## ⚡ Zero-Friction Install (Dry-Run First, 5 Platforms)
 
-Install the native `cmp` binary and automatically wire up all detected AI coding assistants (**Claude Desktop, Cursor, Windsurf, Claude Code CLI, VS Code, and Google Antigravity**) in one command:
+Prebuilt archives with unified `SHA256SUMS.txt` ship for **Linux (`x86_64`, `aarch64`)**, **macOS (`arm64`, `x86_64`)**, and **Windows (`x86_64`)**.
+
+### Option 1: Universal Dry-Run Installer via `npx` (Recommended)
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/kichikubeihei/CodeMemoryPrime/main/scripts/install.sh
-less install.sh && bash install.sh
+# 1. Inspect OS, binary URL, SHA-256 checksum & IDE configs without touching disk
+npx codememory-prime --dry-run
+
+# 2. Install SHA-256 verified binary + 39 cartridges (auto-mounts core.onboarding)
+npx codememory-prime --apply
+
+# 3. Verify health, cartridges, Grimoire ROM & offline license
+cmp-pro doctor --json
 ```
 
-Or install directly via **Cargo** and run the built-in IDE auto-installer:
+### Option 2: Homebrew (macOS & Linux)
+
+```bash
+brew install --formula https://raw.githubusercontent.com/kichikubeihei/CodeMemoryPrime/main/Formula/cmp-pro.rb
+```
+
+### Option 3: Build Open-Source Core (`cmp`) from Source
 
 ```bash
 cargo install --git https://github.com/kichikubeihei/CodeMemoryPrime.git --bin cmp --force && cmp install --all
 ```
 
-> [!TIP]
-> The installer compiles or downloads the self-contained native binary (with bundled SQLite FTS5—zero external runtime dependencies), initializes `~/.codememory_prime.db`, and safely merges the `"CodeMemoryPrime"` MCP configuration into all detected editors with automatic `.bak` backups.
+### Built-In Zero-Friction Onboarding (`core.onboarding`)
 
-Verify your installation and system health at any time:
-
-```bash
-# Inspect binary path, SQLite DB status, Grimoire contracts, and configured IDEs
-cmp status
-
-# Run full preflight audit (SQLite integrity, Merkle root verification, local/Tailscale GPU check)
-cmp preflight
-```
+On first boot in `--operator` mode, `cmp-pro` automatically mounts **`core.onboarding`** alongside `core` so your AI assistant can complete setup with minimal user effort:
+* **Read-only machine & editor scan**: Detects OS, RAM/GPU, Ollama, Tailscale mesh nodes, and existing IDE MCP configs (collects env var *names* only — never reads or transmits secret values).
+* **Dry-run MCP-to-Cartridge conversion**: Previews converting verbose raw MCP servers into lazy-mounted Matrix Operator cartridges (`dry-run` before `apply` or `apply-and-disable`).
+* **Local offload tuning**: Recommends hardware-matched Ollama models or Tailscale GPU offload and marks onboarding complete in `~/.cmp/onboarding_complete.json`.
 
 ---
 
-## 🔥 Stop Burning Your AI Coding Quota: Slash Context by 70–85%
+## ⚔️ Matrix Operator vs. `mcpfs` vs. Raw Multi-MCP
 
-If you use Claude Sonnet/Opus, Cursor Pro, or Gemini Pro, you have likely experienced the frustration of **running out of your weekly or five-hour token quota after just a few coding sessions**.
+How does `cmp-operator` compare against loading raw MCP tool schemas every turn or mounting MCP servers via a FUSE bridge like `mcpfs`?
 
-Most AI coding setups burn through hundreds of thousands of invisible tokens due to architectural inefficiencies. CodeMemoryPrime was engineered from the ground up to stop this quota drain through **4 core mechanisms**:
+| Dimension | Raw Multi-MCP (5 servers) | VFS Bridges (e.g. `mcpfs`) | **CMP Matrix Operator (`cmp-operator`)** |
+| :--- | :--- | :--- | :--- |
+| **OS & Kernel Requirements** | Linux, macOS, Windows | Linux (requires FUSE / `/dev/fuse`) | **Linux, macOS, Windows — pure Rust, zero FUSE** |
+| **Idle Schema Overhead** | ~14,800 tokens / turn (~80 tools) | Very low (shell + virtual file reads) | **~508–527 tokens / turn** (6 meta-tools across 39 cartridges / 111 tools) |
+| **20-Turn Schema Tax (5 servers)** | 296,000 tokens | Low (pays file-read / bash turns) | **10,160 tokens (-96.57% measured)** |
+| **Tool Discovery & Wire** | Dumps every full JSON schema every turn | Mounts MCP tools as files via FUSE | **Progressive disclosure (`op_find`, `op_loadout`, `op_doc`, `op_exec`) + `BNW1` wire** |
+| **Migrating Existing MCPs** | Manual JSON edits per IDE | Manual bridge configuration | **Pre-installed `core.onboarding` scans IDEs & converts raw MCPs dry-run-first** |
+| **Codebase AST & Memory** | Requires separate servers | Transport / mount layer only | **Built-in SQLite FTS5 + AST graph (-97.27% file tokens, `0.02 ms` recall, fail-closed HMAC)** |
+| **Install & Verification** | Separate Node / Python / `uv` runtimes | FUSE kernel setup + mount bridge | **`npx codememory-prime --dry-run` -> `--apply` (SHA-256 verified single binary)** |
 
-```
-+-------------------------------------------------------------------------------------------------+
-|                                 HOW CODEMEMORYPRIME SAVES YOUR QUOTA                            |
-+-------------------------------------------------------------------------------------------------+
-|  1. 4-Pillar Schema Consolidation | Drops MCP tool schema tax from 15,000 to ~1,500 tokens/turn |
-|  2. AST Symbol Graph Navigation   | Sub-10ms symbol queries replace 500-line raw file dumps     |
-|  3. Turn-1 Persistent Handoffs    | 400-token session briefing replaces re-explaining chat logs |
-|  4. Bounded Output & Anti-Slop    | Auto-trims compiler noise & strips conversational filler    |
-+-------------------------------------------------------------------------------------------------+
-```
-
-### 1. 4-Pillar Schema Consolidation (Saves ~13,500 tokens *per turn*)
-* **The Problem**: Standard MCP servers register 30 to 50 individual tools. Because LLMs must inject the full JSON schema of every available tool into *every single turn* of the prompt, a 40-tool server consumes 12,000–18,000 tokens before you even type a message! Over 10 turns, that is 150,000+ tokens wasted purely on tool declarations.
-* **The Fix**: CodeMemoryPrime consolidates capabilities into **4 dense, unified pillars** (`cmp_search`, `cmp_architect`, `cmp_audit`, and `cmp_system`) alongside focused high-leverage tools. MCP schema tax drops by up to **90% on every single interaction turn**.
-
-### 2. AST Symbol Graph vs. Raw File Dumps (Saves 4,000+ tokens per lookup)
-* **The Problem**: Agents typically read entire 400–800 line files into the prompt just to understand one struct definition, helper function, or import list.
-* **The Fix**: `cmp_search` performs incremental git-diff re-indexing and uses SQLite Recursive CTEs + AST chunking (including dedicated Svelte 5 / SFC component segmentation). It returns the exact symbol, line numbers, callers, and callees in ~200–350 tokens instead of dumping thousands of lines of raw code into your context window.
-
-### 3. Turn-1 Session Handoffs vs. Re-explaining Chat History (Saves 8,000+ tokens per restart)
-* **The Problem**: Starting a new chat or returning to work the next day forces developers to paste previous chat logs or write lengthy paragraphs explaining what was already built and what needs to happen next.
-* **The Fix**: At the end of a session, call `cmp_system(action="save_handoff")`. When opening a new chat or switching branches, `cmp_system(action="load_handoff")` instantly injects a structured 400-token briefing containing completed steps, active files, open questions, and `prohibited_repetition` guardrails.
-
-### 4. Bounded Terminal Output & Anti-Slop Sanitization (Saves 5,000+ tokens per test run)
-* **The Problem**: Running `cargo test`, `npm test`, or `git log` can easily dump 10,000+ tokens of terminal noise into the prompt context, blowing through rate limits in seconds.
-* **The Fix**: CMP's **Rust Token Killer** (`execute_and_bound_cmd`, `bound_shell_output`, and `cmp_system(action="trim_output")`) strips ANSI escape codes and bounds stdout/stderr to intelligent head/tail slices while preserving compiler error tracebacks.
+> **Note:** VFS bridges like `mcpfs` are a clean Linux-first approach for bash-driven agents. Matrix Operator solves the same context-bloat bottleneck natively on Linux, macOS, and Windows with zero `/dev/fuse` setup while bundling AST symbol search, offline Grimoire spells, fail-closed memory integrity, and automated raw-MCP migration.
 
 ---
 
-## 📊 Token Consumption Benchmark
+## 📊 Measured Benchmarks (Dec 2026 — `scripts/run_release_benchmarks.py`)
 
-| Interaction Type | Traditional AI Coding | With CodeMemoryPrime | Savings |
-| :--- | :---: | :---: | :---: |
-| **MCP Tool Schema Overhead (Per Turn)** | ~15,000 tokens | **~1,500 tokens** | **90.0%** |
-| **Code Search & Symbol Inspection** | ~4,500 tokens *(full file)* | **~350 tokens** *(AST slice)* | **92.2%** |
-| **Session Continuation / State Load** | ~8,000 tokens *(chat paste)* | **~400 tokens** *(handoff)* | **95.0%** |
-| **Terminal / Test Output Dumps** | ~6,000 tokens *(raw log)* | **~1,200 tokens** *(bounded)* | **80.0%** |
-| **Typical 20-Turn Coding Session** | **~350,000 tokens** | **~65,000 tokens** | **🔥 81.4% Net Savings** |
+Directly measured against the native Rust binary and public catalog (`v1.2.0` ships `39` signed public cartridges / `111` tools at `527` strict-lint `cl100k_base` idle tokens; the Dec 2026 44-pack benchmark suite measured `508` idle tokens):
+
+| Benchmark Suite | Baseline / Comparison | CMP-Pro Measured Result | Key Reduction / Timing |
+| :--- | :--- | :--- | :--- |
+| **1. Cloud-Only Context Savings** | 106,204 raw file tokens (5 multi-file lookups) | 2,895 CMP AST tokens (`median 87.31 ms`) | **-97.27% cloud file tokens** (`49.4%` `CMP1` vs pretty JSON) |
+| **2. Local Ollama Agentic Offload** | Cloud LLM tokens for 3 bulk review prompts | 7,328 tokens on `qwen2.5-coder:14b` (`76.59–79.98 tok/s`) | **100.0% cloud offloaded** (`$0.00` cloud API spend) |
+| **3. Matrix Operator vs Multiple MCPs** | 20 turns x 5 raw MCP servers (296,000 tokens) | 10,160 tokens (`508` measured benchmark / `527` `v1.2.0` idle) | **-96.57% (20t)** / **-99.72% idle** (44-pack suite) |
+| **4. Memory Recall & Dead-End Block** | 40 seeded failure/solution entries, 20 FTS5 queries | `p50 0.0197 ms` / `p95 0.0324 ms` | **100.0% top-1** / **100.0% top-3 precision** |
+| **5. Grimoire Spell Lookup vs Scratch** | 33,515 modeled scratch+2 debug retries (6 spells) | 11,203 measured lookup tokens (`median 8.89 ms`) | **-66.57% tokens** (`1,020` offline spells) |
+| **6. Bifrost Wire + DSL Shorthand** | Expanded Rust state-machine/WAL + verbose prompts | `51.38 us` / `23.27 us` transpile | **-78.59% DSL** / **-53.2% Wire compression** |
 
 ---
 
@@ -296,6 +293,9 @@ cargo test
 | **UI Design Studio, A11y / Zero-CLS Auditor & Adversarial Test Generation** | ✅ | ✅ |
 | **1-Command Universal IDE Auto-Installer (`cmp install --all` & `scripts/install.sh`)** | ✅ | ✅ |
 | **Tailscale / Local $0.00 Ollama GPU Roster Discovery (`sync_memory`)** | ✅ | ✅ |
+| **Matrix Operator 6-Meta-Tool Progressive Disclosure (`cmp-operator` — ~508–527 tokens idle, Zero FUSE)** | ❌ | ✅ |
+| **39 Signed TOML Cartridges + Pre-Installed `core.onboarding` LLM Setup & Raw-MCP Migration** | ❌ | ✅ |
+| **Offline CNSA 2.0 Hybrid Post-Quantum Keys (`CMP-PQ1-` Ed25519 + NIST FIPS 204 ML-DSA-87)** | ❌ | ✅ |
 | **Bifrost Dual-Brain Semantic Codec (`bifrost-wire` — 70–85% Cloud Token Compression via Local GPU)** | ❌ | ✅ |
 | **Bifrost Shorthand Transpiler (`bifrost-dsl` — Zero-Token `!SM` / `!PIPE` / `!WAL` Compiler & Split-Screen TUI)** | ❌ | ✅ |
 | **24/7 Autonomous Knowledge Gardener (`cmp-gardener` — Background AST Indexing, Dead-End Pruning & Test Synthesis)** | ❌ | ✅ |
@@ -310,9 +310,10 @@ cargo test
 
 ---
 
-## 🆕 What's New (Dec 2026)
+## 🆕 What's New (`v1.2.0` — Dec 2026)
 
-- **Bifrost-Neuralese (`crates/bifrost-neuralese`, `src/neuralese_wire.rs`)**: Compact pure-Rust `CMP1` binary wire & IR representation for low-overhead structural context exchange.
+- **Prebuilt 5-Platform Releases, `npx codememory-prime`, & `core.onboarding`**: Native SHA-256 verified archives on GitHub Releases (`Linux x86_64/aarch64`, `macOS arm64/x86_64`, `Windows x86_64`), Homebrew formula (`Formula/cmp-pro.rb`), dry-run-first `npx codememory-prime@1.2.0`, and auto-mounted `core.onboarding` for zero-friction hardware scanning and raw-MCP-to-cartridge conversion across `39` signed public cartridges (`111` tools, `527` idle `cl100k_base` tokens).
+- **Bifrost-Neuralese (`crates/bifrost-neuralese`, `src/neuralese_wire.rs`)**: Compact pure-Rust `CMP1` binary wire & IR representation for low-overhead structural context exchange with lossless fallback on nested objects.
 - **Fail-Closed Memory Integrity & Stealth Unicode Guard (`src/memory_integrity.rs`)**: Fail-closed `audit_all_memory_at` rejecting missing/`NULL` `integrity_hash` entries, full stealth Unicode tag (`U+E0001..E007F`) / isolate / Variation Selector injection detection, file HMAC manifests (`compute_file_hmac_manifest`, `diff_memory_file_manifest`), and monotonic checkpoint checks.
 - **Portable Configuration & Cross-Repo Audit (`cmp home-audit`)**: Dynamic `OLLAMA_HOST` fallback (`http://localhost:11434`) in `model_router.rs` and portable workspace defaults (`--workspace .`).
 

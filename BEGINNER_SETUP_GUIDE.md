@@ -20,13 +20,25 @@ Think of your AI coding assistant (Claude Desktop, Cursor, Windsurf, VS Code, or
 
 If you want to get up and running in **under 60 seconds**, our universal installer automatically detects your OS, sets up the native binary, and wires up Claude Desktop, Cursor, Windsurf, VS Code, Claude Code CLI, and Antigravity for you!
 
-### Option 1: Install CodeMemoryPrime-Pro (Commercial / Pro Suite)
+### Option 1: Install CodeMemoryPrime-Pro (`v1.2.0` — Dry-Run First Across 5 Platforms)
 ```bash
-curl -fsSL https://codememoryprime.com/install-pro.sh | bash
+# 1. Inspect OS, release archive URL, SHA-256 checksum & IDE configs (read-only)
+npx codememory-prime --dry-run
+
+# 2. Install SHA-256 verified binary + 39 signed cartridges (auto-mounts core.onboarding)
+npx codememory-prime --apply
+
+# 3. Verify binary health, cartridges, Grimoire ROM & offline PQ1 key
+cmp-pro doctor --json
 ```
-*(Or via Rust Cargo)*:
+*(Or inspect & preview with the standalone script first)*:
 ```bash
-cargo install --git https://github.com/kichikubeihei/CodeMemoryPrime-Pro.git --bin cmp-pro --force && cmp-pro install --all
+curl -fsSLO https://codememoryprime.com/install-pro.sh
+less install-pro.sh && bash install-pro.sh --dry-run
+```
+*(Or via Homebrew on macOS / Linux)*:
+```bash
+brew install --formula https://raw.githubusercontent.com/kichikubeihei/CodeMemoryPrime/main/Formula/cmp-pro.rb
 ```
 
 ### Option 2: Install CodeMemoryPrime (Free Open-Source Core — BSL 1.1)
@@ -88,22 +100,29 @@ Open your Terminal (macOS/Linux) or Command Prompt / PowerShell (Windows) and ru
 
 ## ⬇️ Step 3: Install the CodeMemoryPrime Binary
 
-### Method A: One-Command Automatic Setup (macOS & Linux)
-Open Terminal and run:
+### Method A: Dry-Run-First Automatic Setup (`npx` or Inspect-First Script)
+Run in Terminal (macOS / Linux / Windows PowerShell):
 ```bash
-curl -fsSL https://codememoryprime.com/install-pro.sh | bash
+npx codememory-prime --dry-run
+npx codememory-prime --apply
 ```
-This installs `cmp-pro` into `~/.local/bin/cmp-pro` and automatically configures your IDEs.
+Or download and inspect the Unix script before running `--dry-run`:
+```bash
+curl -fsSLO https://codememoryprime.com/install-pro.sh
+less install-pro.sh && bash install-pro.sh --dry-run
+```
+This installs `cmp-pro` into `~/.codememory-prime/bin/cmp-pro` (plus all 39 signed cartridges and auto-mounted `core.onboarding`) and wires your IDEs safely with backups.
 
-### Method B: Direct Binary Download (macOS, Windows, Linux)
-Download the pre-compiled standalone executable for your OS:
-- 🍏 **macOS**: `https://codememoryprime.com/downloads/cmp-pro-macos`
-- 🪟 **Windows**: `https://codememoryprime.com/downloads/cmp-pro-windows.exe`
-- 🐧 **Linux**: `https://codememoryprime.com/downloads/cmp-pro-linux`
+### Method B: Direct Archive Download (`GitHub Releases v1.2.0` + `SHA256SUMS.txt`)
+Download the SHA-256 verified release archive for your OS from **[GitHub Releases](https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest)**:
+- **Checksums**: `https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest/download/SHA256SUMS.txt`
+- **macOS (`arm64` / `x86_64`)**: `cmp-pro-darwin-arm64.tar.gz` / `cmp-pro-darwin-x86_64.tar.gz`
+- **Windows (`x86_64`)**: `cmp-pro-windows-x86_64.zip`
+- **Linux (`x86_64` / `aarch64`)**: `cmp-pro-linux-x86_64.tar.gz` / `cmp-pro-linux-aarch64.tar.gz`
 
-1. Create a folder for the binary:
-   - **Windows**: `C:\CodeMemoryPrime\` (place `cmp-pro-windows.exe` inside)
-   - **macOS / Linux**: `~/CodeMemoryPrime/` (place `cmp-pro` inside and run `chmod +x ~/CodeMemoryPrime/cmp-pro`)
+1. Verify the checksum and extract the binary & `cartridges/` folder:
+   - **Windows**: Extract to `%USERPROFILE%\.codememory-prime\bin\` (contains `cmp-pro.exe` and `cartridges\`)
+   - **macOS / Linux**: Extract to `~/.codememory-prime/bin/` and run `chmod +x ~/.codememory-prime/bin/cmp-pro`
 
 ---
 
@@ -111,19 +130,19 @@ Download the pre-compiled standalone executable for your OS:
 
 *If you are using the free Open-Source Core edition under BSL 1.1 (personal projects, students, open source, or teams $\le 3$ devs / $<\$100\text{k}$ revenue), you can skip this step!*
 
-When you purchase **CodeMemoryPrime-Pro**, you receive an offline Ed25519 cryptographic key (`CMP-LICENSE-...`) that never phones home.
+When you purchase **CodeMemoryPrime-Pro**, you receive an offline CNSA 2.0 hybrid post-quantum key (`CMP-PQ1-...`, dual `Ed25519 + NIST FIPS 204 ML-DSA-87`) that never phones home.
 
 ### 🍏 On macOS & 🐧 Linux:
 Run this in Terminal (replacing with your key):
 ```bash
 mkdir -p ~/.cmp
-echo "CMP-LICENSE-YOUR_KEY_HERE" > ~/.cmp/license.key
+echo "CMP-PQ1-YOUR_KEY_HERE" > ~/.cmp/license.key
 ```
-*(Or export `CMP_LICENSE_KEY="CMP-LICENSE-..."` in your `~/.zshrc` or `~/.bashrc`.)*
+*(Or export `CMP_LICENSE_KEY="CMP-PQ1-..."` in your `~/.zshrc` or `~/.bashrc`.)*
 
 ### 🪟 On Windows (PowerShell):
 ```powershell
-[System.Environment]::SetEnvironmentVariable('CMP_LICENSE_KEY', 'CMP-LICENSE-YOUR_KEY_HERE', 'User')
+[System.Environment]::SetEnvironmentVariable('CMP_LICENSE_KEY', 'CMP-PQ1-YOUR_KEY_HERE', 'User')
 ```
 
 ---
@@ -146,7 +165,7 @@ If you prefer to configure your editor manually, use the snippets below:
   "mcpServers": {
     "CodeMemoryPrime-Pro": {
       "command": "cmp-pro",
-      "args": [],
+      "args": ["--operator"],
       "env": {
         "OLLAMA_HOST": "http://localhost:11434"
       }
@@ -154,7 +173,7 @@ If you prefer to configure your editor manually, use the snippets below:
   }
 }
 ```
-*(On Windows, if `cmp-pro` is not in your `PATH`, set `"command": "C:\\CodeMemoryPrime\\cmp-pro-windows.exe"`.)*
+*(Launching with `["--operator"]` enables Matrix Operator progressive disclosure (`~508–527` tokens idle, zero `/dev/fuse`) and auto-mounts `core.onboarding` on first boot so your AI can scan your machine and convert existing raw MCP servers into lazy cartridges. On Windows, if `cmp-pro` is not in your `PATH`, use `"command": "%USERPROFILE%\\.codememory-prime\\bin\\cmp-pro.exe"`.)*
 
 ### Option B: Cursor (`~/.cursor/mcp.json`), Windsurf, VS Code (Cline/Roo), or Antigravity
 Add the exact same `mcpServers` block above into your editor's MCP configuration file, or run:
@@ -164,7 +183,7 @@ cmp-pro install --all
 
 ### Option C: Claude Code CLI
 ```bash
-claude mcp add CodeMemoryPrime-Pro -- cmp-pro
+claude mcp add CodeMemoryPrime -- cmp-pro --operator
 ```
 
 ---
