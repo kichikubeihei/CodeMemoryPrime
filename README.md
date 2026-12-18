@@ -3,7 +3,7 @@
 [![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![MCP: 2.0 Operator](https://img.shields.io/badge/MCP-2.0_Operator-blueviolet)](https://modelcontextprotocol.io/)
-[![npm: codememory-prime](https://img.shields.io/badge/npm-codememory--prime%401.2.0-cb3837)](https://www.npmjs.com/package/codememory-prime)
+[![npm: codememory-prime](https://img.shields.io/badge/npm-codememory--prime%401.2.1-cb3837)](https://www.npmjs.com/package/codememory-prime)
 [![Platforms: Linux | macOS | Windows](https://img.shields.io/badge/Platforms-Linux%20%7C%20macOS%20%7C%20Windows%20%28Zero%20FUSE%29-success)](https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest)
 [![SQLite: Bundled FTS5 + AST](https://img.shields.io/badge/SQLite-Bundled_FTS5_%2B_AST-informational)](https://github.com/kichikubeihei/CodeMemoryPrime)
 
@@ -11,7 +11,7 @@
 
 Cross-platform `mcpfs` alternative & local SQLite AST symbol memory (`-97.27%` cloud file tokens, `0.02 ms` FTS5 recall, 1,020 offline Grimoire spells) for **Claude Code, Claude Desktop, Cursor, Windsurf, VS Code (Roo/Cline), and Antigravity**. Pre-installed **`core.onboarding`** lets your AI scan your machine and convert existing raw MCP servers into lazy-loaded cartridges dry-run-first.
 
-🌐 **Website**: [codememoryprime.com](https://codememoryprime.com) | 📦 **Releases (v1.2.0)**: [GitHub Releases](https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest) | 📚 **npm**: [`codememory-prime`](https://www.npmjs.com/package/codememory-prime) | 📖 **Beginner Guide**: [BEGINNER_SETUP_GUIDE.md](BEGINNER_SETUP_GUIDE.md)
+🌐 **Website**: [codememoryprime.com](https://codememoryprime.com) | 📦 **Releases (v1.2.1)**: [GitHub Releases](https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest) | 📚 **npm**: [`codememory-prime`](https://www.npmjs.com/package/codememory-prime) | 📖 **Beginner Guide**: [BEGINNER_SETUP_GUIDE.md](BEGINNER_SETUP_GUIDE.md)
 
 ---
 
@@ -78,13 +78,13 @@ How does `cmp-operator` compare against loading raw MCP tool schemas every turn 
 
 ## 📊 Measured Benchmarks (Dec 2026 — `scripts/run_release_benchmarks.py`)
 
-Directly measured against the native Rust binary and public catalog (`v1.2.0` ships `39` signed public cartridges / `111` tools at `527` strict-lint `cl100k_base` idle tokens; the Dec 2026 44-pack benchmark suite measured `508` idle tokens):
+Directly measured against the native Rust binary and public catalog (`v1.2.1` ships `39` signed public cartridges / `111` tools at `527` strict-lint `cl100k_base` idle tokens; the Dec 2026 44-pack benchmark suite measured `508` idle tokens):
 
 | Benchmark Suite | Baseline / Comparison | CMP-Pro Measured Result | Key Reduction / Timing |
 | :--- | :--- | :--- | :--- |
 | **1. Cloud-Only Context Savings** | 106,204 raw file tokens (5 multi-file lookups) | 2,895 CMP AST tokens (`median 87.31 ms`) | **-97.27% cloud file tokens** (`49.4%` `CMP1` vs pretty JSON) |
 | **2. Local Ollama Agentic Offload** | Cloud LLM tokens for 3 bulk review prompts | 7,328 tokens on `qwen2.5-coder:14b` (`76.59–79.98 tok/s`) | **100.0% cloud offloaded** (`$0.00` cloud API spend) |
-| **3. Matrix Operator vs Multiple MCPs** | 20 turns x 5 raw MCP servers (296,000 tokens) | 10,160 tokens (`508` measured benchmark / `527` `v1.2.0` idle) | **-96.57% (20t)** / **-99.72% idle** (44-pack suite) |
+| **3. Matrix Operator vs Multiple MCPs** | 20 turns x 5 raw MCP servers (296,000 tokens) | 10,160 tokens (`508` measured benchmark / `527` `v1.2.1` idle) | **-96.57% (20t)** / **-99.72% idle** (44-pack suite) |
 | **4. Memory Recall & Dead-End Block** | 40 seeded failure/solution entries, 20 FTS5 queries | `p50 0.0197 ms` / `p95 0.0324 ms` | **100.0% top-1** / **100.0% top-3 precision** |
 | **5. Grimoire Spell Lookup vs Scratch** | 33,515 modeled scratch+2 debug retries (6 spells) | 11,203 measured lookup tokens (`median 8.89 ms`) | **-66.57% tokens** (`1,020` offline spells) |
 | **6. Bifrost Wire + DSL Shorthand** | Expanded Rust state-machine/WAL + verbose prompts | `51.38 us` / `23.27 us` transpile | **-78.59% DSL** / **-53.2% Wire compression** |
@@ -324,10 +324,10 @@ cargo test
 
 ---
 
-## 🆕 What's New (`v1.2.0` — Dec 2026)
+## 🆕 What's New (`v1.2.1` — Dec 2026)
 
 - **MIT Open Core + Open-Source `cmp --operator`**: Open-source Core (`cmp`, `cmp --operator` 6-tool zero-FUSE progressive disclosure with custom TOML/stdio MCP bridging, `bifrost-neuralese`, scripts, and all 24 Free Cartridges) is licensed under the **MIT License** with unlimited personal & commercial use.
-- **Prebuilt 5-Platform Releases, `npx codememory-prime`, & `core.onboarding`**: Native SHA-256 verified archives on GitHub Releases (`Linux x86_64/aarch64`, `macOS arm64/x86_64`, `Windows x86_64`), Homebrew formula (`Formula/cmp-pro.rb`), dry-run-first `npx codememory-prime@1.2.0`, and auto-mounted `core.onboarding` for zero-friction hardware scanning and raw-MCP-to-cartridge conversion across `39` signed public cartridges (`111` tools, `527` idle `cl100k_base` tokens).
+- **Prebuilt 5-Platform Releases, `npx codememory-prime`, & `core.onboarding`**: Native SHA-256 verified archives on GitHub Releases (`Linux x86_64/aarch64`, `macOS arm64/x86_64`, `Windows x86_64`), Homebrew formula (`Formula/cmp-pro.rb`), dry-run-first `npx codememory-prime@1.2.1`, and auto-mounted `core.onboarding` for zero-friction hardware scanning and raw-MCP-to-cartridge conversion across `39` signed public cartridges (`111` tools, `527` idle `cl100k_base` tokens).
 - **Bifrost-Neuralese (`crates/bifrost-neuralese`, `src/neuralese_wire.rs`)**: Compact pure-Rust `CMP1` binary wire & IR representation for low-overhead structural context exchange with lossless fallback on nested objects.
 - **Fail-Closed Memory Integrity & Stealth Unicode Guard (`src/memory_integrity.rs`)**: Fail-closed `audit_all_memory_at` rejecting missing/`NULL` `integrity_hash` entries, full stealth Unicode tag (`U+E0001..E007F`) / isolate / Variation Selector injection detection, file HMAC manifests (`compute_file_hmac_manifest`, `diff_memory_file_manifest`), and monotonic checkpoint checks.
 - **Portable Configuration & Cross-Repo Audit (`cmp home-audit`)**: Dynamic `OLLAMA_HOST` fallback (`http://localhost:11434`) in `model_router.rs` and portable workspace defaults (`--workspace .`).

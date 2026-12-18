@@ -20,7 +20,7 @@ Think of your AI coding assistant (Claude Desktop, Cursor, Windsurf, VS Code, or
 
 If you want to get up and running in **under 60 seconds**, our universal installer automatically detects your OS, sets up the native binary, and wires up Claude Desktop, Cursor, Windsurf, VS Code, Claude Code CLI, and Antigravity for you!
 
-### Option 1: Install CodeMemoryPrime-Pro (`v1.2.0` — Dry-Run First Across 5 Platforms)
+### Option 1: Install CodeMemoryPrime-Pro (`v1.2.1` — Dry-Run First Across 5 Platforms)
 ```bash
 # 1. Inspect OS, release archive URL, SHA-256 checksum & IDE configs (read-only)
 npx codememory-prime --dry-run
@@ -113,7 +113,7 @@ less install-pro.sh && bash install-pro.sh --dry-run
 ```
 This installs `cmp-pro` into `~/.codememory-prime/bin/cmp-pro` (plus all 39 signed cartridges and auto-mounted `core.onboarding`) and wires your IDEs safely with backups.
 
-### Method B: Direct Archive Download (`GitHub Releases v1.2.0` + `SHA256SUMS.txt`)
+### Method B: Direct Archive Download (`GitHub Releases v1.2.1` + `SHA256SUMS.txt`)
 Download the SHA-256 verified release archive for your OS from **[GitHub Releases](https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest)**:
 - **Checksums**: `https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest/download/SHA256SUMS.txt`
 - **macOS (`arm64` / `x86_64`)**: `cmp-pro-darwin-arm64.tar.gz` / `cmp-pro-darwin-x86_64.tar.gz`

@@ -1,28 +1,28 @@
 class CmpPro < Formula
   desc "Local Rust MCP cartridge engine, SQLite AST memory, and CNSA 2.0 PQ1 coding suite"
   homepage "https://codememoryprime.com"
-  version "1.2.0"
+  version "1.2.1"
   license :cannot_represent # Open-source core & 24 free cartridges: MIT; Pro tier unlocked via offline CMP-PQ1- key
 
   on_macos do
     on_arm do
-      url "https://github.com/kichikubeihei/CodeMemoryPrime/releases/download/v1.2.0/cmp-pro-darwin-arm64.tar.gz"
-      sha256 "467d7c4e5fbbd708a5178ec427271bff43203a218e64636f14e68e82bf64a573"
+      url "https://github.com/kichikubeihei/CodeMemoryPrime/releases/download/v1.2.1/cmp-pro-darwin-arm64.tar.gz"
+      sha256 "2485752aa61e2ad689ebbaeee091abeb27befdd7af887e2a4898f87ae1c14cac"
     end
     on_intel do
-      url "https://github.com/kichikubeihei/CodeMemoryPrime/releases/download/v1.2.0/cmp-pro-darwin-x86_64.tar.gz"
-      sha256 "3afc97a08b7bfc2f6ddb06e936623956289474df0891e19438c7219ab0b59360"
+      url "https://github.com/kichikubeihei/CodeMemoryPrime/releases/download/v1.2.1/cmp-pro-darwin-x86_64.tar.gz"
+      sha256 "4399f8537930f42ebf0fe8871f72a436a9ff9cb1462236dd9d6289ff5025fed4"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/kichikubeihei/CodeMemoryPrime/releases/download/v1.2.0/cmp-pro-linux-aarch64.tar.gz"
-      sha256 "de48d3681568b996ece0720017344b42ad5242686f9aad4943b2c167f6e96a85"
+      url "https://github.com/kichikubeihei/CodeMemoryPrime/releases/download/v1.2.1/cmp-pro-linux-aarch64.tar.gz"
+      sha256 "d1ff6da698bfacd0a00a7437d8a98c85ac850f74982a07b13a3124c7efd027dd"
     end
     on_intel do
-      url "https://github.com/kichikubeihei/CodeMemoryPrime/releases/download/v1.2.0/cmp-pro-linux-x86_64.tar.gz"
-      sha256 "5e16b995c4777562383aedac2bb1e5d21579b4f72fd3885e0c9306d9426e1cf1"
+      url "https://github.com/kichikubeihei/CodeMemoryPrime/releases/download/v1.2.1/cmp-pro-linux-x86_64.tar.gz"
+      sha256 "66ce33f069256b2b67fbea61d62d923bc1d3dcf5561b1cf5aabe1db5d13db5d1"
     end
   end
 

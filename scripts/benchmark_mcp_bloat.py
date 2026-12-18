@@ -2,7 +2,7 @@
 """Reproducible Matrix Operator vs. Raw Multi-MCP & FUSE Check Benchmark.
 
 Measures live MCP `tools/list` schema payload size for `cmp-pro --operator` over
-isolated stdio JSON-RPC 2.0 (or falls back to the verified Dec 2026 / v1.2.0
+isolated stdio JSON-RPC 2.0 (or falls back to the verified Dec 2026 / v1.2.1
 baselines if `cmp-pro` is not installed locally) across N conversation turns.
 """
 
@@ -131,7 +131,7 @@ def measure_live_operator(bin_path: str) -> dict:
                 "params": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {},
-                    "clientInfo": {"name": "cmp-bloat-bench", "version": "1.2.0"},
+                    "clientInfo": {"name": "cmp-bloat-bench", "version": "1.2.1"},
                 },
             }
             proc.stdin.write(json.dumps(init_req) + "\n")
@@ -187,7 +187,7 @@ def build_report(bin_override: str | None, turns: int) -> dict:
             "tool_names": ["op_find", "op_loadout", "op_doc", "op_read", "op_exec", "op_batch"],
             "schema_bytes": None,
             "tokens_per_turn": VERIFIED_IDLE_V1_2_0_LINT,
-            "tokenizer": "cl100k_base (v1.2.0 lint; Dec 2026 44-pack bench = 508)",
+            "tokenizer": "cl100k_base (v1.2.1 lint; Dec 2026 44-pack bench = 508)",
             "fallback_reason": live_error or "cmp-pro binary not found locally; install via `npx codememory-prime --apply`",
         }
 

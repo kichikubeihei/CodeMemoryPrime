@@ -3,7 +3,7 @@
   "name": "io.github.kichikubeihei/codememory-prime",
   "title": "CodeMemoryPrime (CMP-Pro)",
   "description": "Cut MCP schema bloat 96.57% (~508-527 idle) in Rust on Linux/macOS/Windows — zero /dev/fuse.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "websiteUrl": "https://codememoryprime.com",
   "repository": {
     "url": "https://github.com/kichikubeihei/CodeMemoryPrime",

@@ -1,6 +1,6 @@
 [cartridge]
 id = "core"
-version = "1.2.0"
+version = "1.2.1"
 summary = "Core local SQLite AST search, security audit, and bounded shell tools (MIT)"
 license = "MIT"
 trust = "signed"
