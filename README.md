@@ -84,6 +84,12 @@ Directly measured against the native Rust binary and public catalog (`v1.2.0` sh
 | **5. Grimoire Spell Lookup vs Scratch** | 33,515 modeled scratch+2 debug retries (6 spells) | 11,203 measured lookup tokens (`median 8.89 ms`) | **-66.57% tokens** (`1,020` offline spells) |
 | **6. Bifrost Wire + DSL Shorthand** | Expanded Rust state-machine/WAL + verbose prompts | `51.38 us` / `23.27 us` transpile | **-78.59% DSL** / **-53.2% Wire compression** |
 
+Run the live zero-dependency verification script yourself across Linux, macOS, or Windows (spawns `cmp-pro --operator` over isolated stdio JSON-RPC 2.0 when installed, or prints the verified baseline):
+
+```bash
+python3 scripts/benchmark_mcp_bloat.py
+```
+
 ---
 
 ## 🥊 Competitive Analysis: CodeMemoryPrime vs. RepoMesh vs. Project Atlas vs. Seraph

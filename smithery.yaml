@@ -1,0 +1,22 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      ollamaHost:
+        type: string
+        default: "http://localhost:11434"
+        description: "Optional local or Tailscale Ollama base URL for $0.00 local offload."
+      cmpDbPath:
+        type: string
+        default: "/tmp/codememory_prime.db"
+        description: "Path to the local SQLite WAL memory database."
+  commandFunction: |-
+    (config) => ({
+      command: 'cmp',
+      args: [],
+      env: {
+        OLLAMA_HOST: config.ollamaHost || 'http://localhost:11434',
+        CMP_DB_PATH: config.cmpDbPath || '/tmp/codememory_prime.db'
+      }
+    })
