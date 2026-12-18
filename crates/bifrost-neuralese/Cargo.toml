@@ -1,0 +1,21 @@
+[package]
+name = "bifrost-neuralese"
+version = "0.1.0"
+edition = "2021"
+description = "Glass-Box Neuralese & Bifrost v3 (BF30 / BNW1 / RAE1) protocol, Cartridge compiler, and reversible plain-English auditor"
+license = "MIT"
+
+[lib]
+name = "bifrost_neuralese"
+path = "src/lib.rs"
+
+[dependencies]
+blake3 = "1.8"
+crc32fast = "1.5"
+flate2 = "1.1"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tiktoken-rs = "0.12"
+toml = "0.8"

@@ -17,7 +17,8 @@
 Install the native `cmp` binary and automatically wire up all detected AI coding assistants (**Claude Desktop, Cursor, Windsurf, Claude Code CLI, VS Code, and Google Antigravity**) in one command:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kichikubeihei/CodeMemoryPrime/main/scripts/install.sh | bash
+curl -fsSLO https://raw.githubusercontent.com/kichikubeihei/CodeMemoryPrime/main/scripts/install.sh
+less install.sh && bash install.sh
 ```
 
 Or install directly via **Cargo** and run the built-in IDE auto-installer:
@@ -306,6 +307,14 @@ cargo test
 | **Low-Level C-ABI (`grimoire.h`), BVH/SPSC SIMD Headers & Dynamic Exploit Verification** | ❌ | ✅ |
 
 > 🌐 **Explore CodeMemoryPrime & Pro at [codememoryprime.com](https://codememoryprime.com)**
+
+---
+
+## 🆕 What's New (Dec 2026)
+
+- **Bifrost-Neuralese (`crates/bifrost-neuralese`, `src/neuralese_wire.rs`)**: Compact pure-Rust `CMP1` binary wire & IR representation for low-overhead structural context exchange.
+- **Fail-Closed Memory Integrity & Stealth Unicode Guard (`src/memory_integrity.rs`)**: Fail-closed `audit_all_memory_at` rejecting missing/`NULL` `integrity_hash` entries, full stealth Unicode tag (`U+E0001..E007F`) / isolate / Variation Selector injection detection, file HMAC manifests (`compute_file_hmac_manifest`, `diff_memory_file_manifest`), and monotonic checkpoint checks.
+- **Portable Configuration & Cross-Repo Audit (`cmp home-audit`)**: Dynamic `OLLAMA_HOST` fallback (`http://localhost:11434`) in `model_router.rs` and portable workspace defaults (`--workspace .`).
 
 ---
 

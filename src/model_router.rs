@@ -30,7 +30,11 @@ pub fn route_task(task_type: &str, payload_bytes: usize) -> TaskRouteRecommendat
             task_type: task_type.to_string(),
             recommended_tier: "Tier1_Lightweight_Tailscale".to_string(),
             model_suggestions: vec![
-                "local/qwen2.5-coder:32b (http://100.102.233.128:11434)".to_string(),
+                format!(
+                    "local/qwen2.5-coder:32b ({})",
+                    std::env::var("OLLAMA_HOST")
+                        .unwrap_or_else(|_| "http://localhost:11434".to_string())
+                ),
                 "antigravity/gemini-4-hydrogen".to_string(),
                 "antigravity/gpt-oss-120b".to_string(),
             ],

@@ -49,6 +49,8 @@ pub mod grimoire;
 pub mod installer;
 pub mod persona_catalog;
 pub mod squad_catalog;
+pub use bifrost_neuralese;
+pub mod neuralese_wire;
 pub mod pyramid_memory;
 
 pub fn get_home_dir() -> String {

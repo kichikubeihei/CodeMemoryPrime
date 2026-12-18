@@ -389,3 +389,41 @@ pub fn import_memory_delta(
         status: "SUCCESS".to_string(),
     })
 }
+
+/// Exports a `MemoryDeltaPackage` serialized into a verified, deflate-compressed `BF30` packet.
+pub fn export_memory_delta_bf30(
+    conn: &Connection,
+    device_name: &str,
+    sign_key: Option<&[u8]>,
+) -> std::result::Result<Vec<u8>, String> {
+    let pkg = export_memory_delta(conn, device_name)
+        .map_err(|e| format!("Failed exporting memory delta: {}", e))?;
+    crate::neuralese_wire::encode_memory_delta_bf30(&pkg, sign_key)
+}
+
+/// Imports and merges a `MemoryDeltaPackage` decoded from a verified `BF30` packet.
+pub fn import_memory_delta_bf30(
+    conn: &Connection,
+    bytes: &[u8],
+) -> std::result::Result<MergeReport, String> {
+    let pkg = crate::neuralese_wire::decode_memory_delta_bf30(bytes)?;
+    import_memory_delta(conn, &pkg).map_err(|e| format!("Failed merging memory delta: {}", e))
+}
+
+/// Verifies a `BF30` memory delta packet (including optional keyed provenance MAC) and renders
+/// its deterministic `RAE1` Plain-English audit transcript.
+pub fn audit_memory_delta_bf30_english(
+    bytes: &[u8],
+    sign_key: Option<&[u8]>,
+) -> std::result::Result<String, String> {
+    let report = crate::neuralese_wire::audit_wire_bytes_or_text(bytes, sign_key)?;
+    if sign_key.is_some()
+        && report.provenance_status != bifrost_neuralese::ir::ProvenanceStatus::Valid
+    {
+        return Err(format!(
+            "Provenance verification failed: {:?}",
+            report.provenance_status
+        ));
+    }
+    Ok(report.english)
+}

@@ -58,15 +58,19 @@ fn is_mutating_step(tool: &str, args: &Value) -> bool {
         .any(|kw| tool_low.contains(kw) || action_low.contains(kw))
 }
 
-fn handle_code_mode_request(req: RpcRequest, rt: &Runtime) -> Value {
+fn handle_code_mode_request(req: RpcRequest, rt: &Runtime, wire_bnw1: bool) -> Value {
     match req.method.as_str() {
         "tools/list" => json!({ "tools": code_mode_schemas() }),
         "tools/call" => {
             let params = req.params.unwrap_or(Value::Null);
             let name = params.get("name").and_then(|s| s.as_str()).unwrap_or("");
             let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let req_format = args
+                .get("format")
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_ascii_lowercase());
 
-            let result_text = match name {
+            let raw_text = match name {
                 "cmp_discover" => {
                     let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
                     let tokens: Vec<&str> = query.split_whitespace().collect();
@@ -139,11 +143,123 @@ fn handle_code_mode_request(req: RpcRequest, rt: &Runtime) -> Value {
                 }, rt),
             };
 
+            let result_text = match req_format.as_deref() {
+                Some("english" | "rae1" | "audit") => {
+                    codememory_prime::neuralese_wire::render_json_or_text_english(name, &raw_text)
+                        .unwrap_or(raw_text)
+                }
+                Some("json") => raw_text,
+                Some("bnw1" | "neuralese" | "n1") => {
+                    codememory_prime::neuralese_wire::compact_json_to_bnw1(name, &raw_text).0
+                }
+                _ if wire_bnw1 => {
+                    codememory_prime::neuralese_wire::compact_json_to_bnw1(name, &raw_text).0
+                }
+                _ => raw_text,
+            };
+
             json!({
                 "content": [{ "type": "text", "text": result_text }]
             })
         }
         _ => handle_request(req, rt),
+    }
+}
+
+fn handle_wire_cli(args: &[String]) {
+    let sub = args.get(2).map(|s| s.as_str()).unwrap_or("help");
+    let as_json = args.iter().any(|a| a == "--json");
+    let key = args
+        .windows(2)
+        .find(|w| w[0] == "--key")
+        .map(|w| w[1].as_bytes().to_vec());
+
+    match sub {
+        "audit" => {
+            let Some(file_path) = args.get(3).filter(|a| !a.starts_with("--")) else {
+                eprintln!("Usage: cmp wire audit <FILE> [--key KEY] [--json]");
+                std::process::exit(1);
+            };
+            let bytes = match std::fs::read(file_path) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("Failed reading '{}': {}", file_path, e);
+                    std::process::exit(1);
+                }
+            };
+            match codememory_prime::neuralese_wire::audit_wire_bytes_or_text(&bytes, key.as_deref()) {
+                Ok(rep) => {
+                    if as_json {
+                        println!("{}", serde_json::to_string_pretty(&rep).unwrap_or_default());
+                    } else {
+                        print!("{}", rep.english);
+                        println!(
+                            "\n--- Parity: BF30={} BNW1={} RAE1={} IR_BLAKE3={} Provenance={:?} ---",
+                            rep.roundtrip_bf30_ok,
+                            rep.roundtrip_bnw1_ok,
+                            rep.roundtrip_rae1_ok,
+                            rep.ir_blake3,
+                            rep.provenance_status
+                        );
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Audit error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        "export-delta" => {
+            let Some(out_path) = args.get(3).filter(|a| !a.starts_with("--")) else {
+                eprintln!("Usage: cmp wire export-delta <OUT.bf30> [--device NAME] [--key KEY] [--json]");
+                std::process::exit(1);
+            };
+            let device = args
+                .windows(2)
+                .find(|w| w[0] == "--device")
+                .map(|w| w[1].clone())
+                .unwrap_or_else(|| "local-node".to_string());
+            let db_path = codememory_prime::get_db_path();
+            let conn = match codememory_prime::db::open_db(&db_path) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("Failed opening DB '{}': {}", db_path, e);
+                    std::process::exit(1);
+                }
+            };
+            match codememory_prime::mesh_sync::export_memory_delta_bf30(&conn, &device, key.as_deref()) {
+                Ok(blob) => {
+                    if let Err(e) = std::fs::write(out_path, &blob) {
+                        eprintln!("Failed writing '{}': {}", out_path, e);
+                        std::process::exit(1);
+                    }
+                    if as_json {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(&json!({
+                                "ok": true,
+                                "out_path": out_path,
+                                "bytes": blob.len(),
+                                "device": device,
+                                "signed": key.is_some()
+                            }))
+                            .unwrap_or_default()
+                        );
+                    } else {
+                        println!("Exported BF30 memory delta ({} bytes) to {}", blob.len(), out_path);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("Export failed: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        _ => {
+            println!("CMP Neuralese Wire Commands:");
+            println!("  cmp wire audit <FILE> [--key KEY] [--json]");
+            println!("  cmp wire export-delta <OUT.bf30> [--device NAME] [--key KEY] [--json]");
+        }
     }
 }
 
@@ -385,7 +501,12 @@ fn main() {
                 println!("  cmp preflight            Run full system preflight audit");
                 println!("  cmp sync-memory [URL]    Sync GPU roster and export local delta snapshot");
                 println!("  cmp research [KEYWORD]   Query recorded video analyses & architecture upgrades");
+                println!("  cmp wire <audit|export-delta>  Audit BF30/BNW1/RAE1 wire files or export BF30 delta");
                 println!("\nNote: Automated multi-device cloud sync (Cloudflare R2, Tailscale daemon) is in CodeMemoryPrime-Pro (`cmp-pro`).");
+                return;
+            }
+            "wire" | "--wire-cli" => {
+                handle_wire_cli(&args);
                 return;
             }
             "home-audit" | "--home-audit" => {
@@ -394,7 +515,7 @@ fn main() {
                     .windows(2)
                     .find(|w| w[0] == "--workspace")
                     .map(|w| w[1].as_str())
-                    .unwrap_or("/home/rickieblevins/Projects");
+                    .unwrap_or(".");
                 run_home_audit(workspace, json_mode);
                 return;
             }
@@ -414,6 +535,16 @@ fn main() {
         || std::env::var("CMP_MODE")
             .map(|v| v.eq_ignore_ascii_case("code_mode"))
             .unwrap_or(false);
+    let wire_arg = args
+        .windows(2)
+        .find(|w| w[0] == "--wire")
+        .map(|w| w[1].to_ascii_lowercase())
+        .or_else(|| std::env::var("CMP_WIRE_FORMAT").ok().map(|v| v.trim().to_ascii_lowercase()));
+    let wire_bnw1 = match wire_arg.as_deref() {
+        Some("json") => false,
+        Some("bnw1" | "neuralese" | "n1") => true,
+        _ => code_mode,
+    };
 
     let stdin = io::stdin();
     let mut stdout = io::stdout();
@@ -426,7 +557,7 @@ fn main() {
                 // If the request has no 'id', it is a Notification per JSON-RPC 2.0 spec. Do NOT reply.
                 if req.id.is_none() || req.id == Some(Value::Null) {
                     if code_mode {
-                        let _ = handle_code_mode_request(req, &rt);
+                        let _ = handle_code_mode_request(req, &rt, wire_bnw1);
                     } else {
                         let _ = handle_request(req, &rt);
                     }
@@ -435,7 +566,7 @@ fn main() {
 
                 let id = req.id.clone().unwrap_or(Value::Null);
                 let result = if code_mode {
-                    handle_code_mode_request(req, &rt)
+                    handle_code_mode_request(req, &rt, wire_bnw1)
                 } else {
                     handle_request(req, &rt)
                 };
