@@ -2,7 +2,7 @@ class CmpPro < Formula
   desc "Local Rust MCP cartridge engine, SQLite AST memory, and CNSA 2.0 PQ1 coding suite"
   homepage "https://codememoryprime.com"
   version "1.2.0"
-  license "BSL-1.1"
+  license :cannot_represent # Open-source core & 24 free cartridges: MIT; Pro tier unlocked via offline CMP-PQ1- key
 
   on_macos do
     on_arm do

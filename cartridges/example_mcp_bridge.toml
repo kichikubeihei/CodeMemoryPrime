@@ -1,0 +1,31 @@
+[cartridge]
+id = "example.git_mcp_bridge"
+version = "0.1.0"
+inherits = ["core"]
+summary = "Example MIT template wrapping an upstream stdio MCP server lazily with zero /dev/fuse"
+license = "MIT"
+trust = "local"
+tier = "free"
+
+[triggers]
+files = [".git"]
+intents = ["git history", "commit diff"]
+
+[instructions]
+rules = [
+  "Always inspect with read-only git status/log tools before mutating history.",
+]
+docs = ["operator_quickstart.md"]
+
+[[mcp_servers]]
+name = "git"
+transport = "stdio"
+cmd = ["uvx", "mcp-server-git", "--repository", "."]
+env_allow = []
+default_mode = "read"
+
+[mcp_servers.tool_modes]
+git_status = "read"
+git_diff_unstaged = "read"
+git_log = "read"
+git_commit = "exec"

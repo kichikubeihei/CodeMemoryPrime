@@ -3,7 +3,7 @@ name = "codememory-prime"
 version = "0.1.0"
 edition = "2021"
 description = "The high-performance Rust MCP codebase intelligence and persistent memory engine for AI coding agents."
-license = "BSL-1.1"
+license = "MIT"
 repository = "https://github.com/kichikubeihei/CodeMemoryPrime"
 keywords = ["mcp", "codebase-memory", "rag", "ai-agent", "tree-sitter"]
 categories = ["development-tools", "command-line-utilities"]
@@ -38,6 +38,7 @@ fips204 = "0.5.0"
 base64 = "0.22"
 pulldown-cmark = "0.13.4"
 scraper = "0.27.0"
+toml = "0.8"
 bifrost-neuralese = { path = "crates/bifrost-neuralese" }
 
 [profile.release]

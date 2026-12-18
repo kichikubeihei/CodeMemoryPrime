@@ -41,7 +41,7 @@ less install-pro.sh && bash install-pro.sh --dry-run
 brew install --formula https://raw.githubusercontent.com/kichikubeihei/CodeMemoryPrime/main/Formula/cmp-pro.rb
 ```
 
-### Option 2: Install CodeMemoryPrime (Free Open-Source Core — BSL 1.1)
+### Option 2: Install CodeMemoryPrime (Free Open-Source Core — MIT, Includes `cmp --operator`)
 ```bash
 git clone https://github.com/kichikubeihei/CodeMemoryPrime.git
 cd CodeMemoryPrime
@@ -128,7 +128,7 @@ Download the SHA-256 verified release archive for your OS from **[GitHub Release
 
 ## 🔑 Step 4: Set Your Offline License Key (Pro Edition Only)
 
-*If you are using the free Open-Source Core edition under BSL 1.1 (personal projects, students, open source, or teams $\le 3$ devs / $<\$100\text{k}$ revenue), you can skip this step!*
+*If you are using the Open-Source Core (`cmp` / `cmp --operator`) or the 24 Free Cartridges under the MIT License (unlimited personal and commercial use), you can skip this step!*
 
 When you purchase **CodeMemoryPrime-Pro**, you receive an offline CNSA 2.0 hybrid post-quantum key (`CMP-PQ1-...`, dual `Ed25519 + NIST FIPS 204 ML-DSA-87`) that never phones home.
 

@@ -1,7 +1,7 @@
 # CodeMemoryPrime (`cmp` / `cmp-pro`)
 
 [![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](https://www.rust-lang.org/)
-[![License: BSL-1.1](https://img.shields.io/badge/License-BSL_1.1-blue.svg)](LICENSE.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![MCP: 2.0 Operator](https://img.shields.io/badge/MCP-2.0_Operator-blueviolet)](https://modelcontextprotocol.io/)
 [![npm: codememory-prime](https://img.shields.io/badge/npm-codememory--prime%401.2.0-cb3837)](https://www.npmjs.com/package/codememory-prime)
 [![Platforms: Linux | macOS | Windows](https://img.shields.io/badge/Platforms-Linux%20%7C%20macOS%20%7C%20Windows%20%28Zero%20FUSE%29-success)](https://github.com/kichikubeihei/CodeMemoryPrime/releases/latest)
@@ -38,10 +38,15 @@ cmp-pro doctor --json
 brew install --formula https://raw.githubusercontent.com/kichikubeihei/CodeMemoryPrime/main/Formula/cmp-pro.rb
 ```
 
-### Option 3: Build Open-Source Core (`cmp`) from Source
+### Option 3: Build Open-Source Core + `cmp --operator` (MIT) from Source
 
 ```bash
 cargo install --git https://github.com/kichikubeihei/CodeMemoryPrime.git --bin cmp --force && cmp install --all
+```
+
+Run the open-source 6-tool zero-FUSE Matrix Operator directly from `cmp` too:
+```bash
+cmp --operator
 ```
 
 ### Built-In Zero-Friction Onboarding (`core.onboarding`)
@@ -252,6 +257,8 @@ claude mcp add CodeMemoryPrime -- cmp
 
 ```bash
 cmp                      # Start MCP stdio JSON-RPC server (default)
+cmp --operator           # Start 6-tool zero-FUSE Matrix Operator MCP gateway (MIT Core + custom TOML/stdio MCPs)
+cmp --code-mode          # Start 2-tool Code Mode gateway (cmp_discover + cmp_batch)
 cmp serve                # Start MCP stdio JSON-RPC server (explicit alias)
 cmp install [--all]      # Auto-detect and configure Claude, Cursor, Windsurf, VS Code & Antigravity
 cmp install --dry-run    # Preview IDE configuration changes without writing files
@@ -299,8 +306,9 @@ cargo test
 | **UI Design Studio, A11y / Zero-CLS Auditor & Adversarial Test Generation** | ✅ | ✅ |
 | **1-Command Universal IDE Auto-Installer (`cmp install --all` & `scripts/install.sh`)** | ✅ | ✅ |
 | **Tailscale / Local $0.00 Ollama GPU Roster Discovery (`sync_memory`)** | ✅ | ✅ |
-| **Matrix Operator 6-Meta-Tool Progressive Disclosure (`cmp-operator` — ~508–527 tokens idle, Zero FUSE)** | ❌ | ✅ |
-| **39 Signed TOML Cartridges + Pre-Installed `core.onboarding` LLM Setup & Raw-MCP Migration** | ❌ | ✅ |
+| **Matrix Operator 6-Meta-Tool Progressive Disclosure (`--operator` — zero FUSE, custom TOML/stdio MCP bridging)** | ✅ *(Core + custom TOML/MCP)* | ✅ *(+39 signed cartridges & HTTP MCP)* |
+| **24 Free Cartridges (`core`, `core.onboarding`, `ai.neuralese`, Retro packs, Grimoire free tier)** | ✅ *(MIT packs)* | ✅ |
+| **15 Pro Cartridges + Automated `core.onboarding` Raw-MCP Converter + 434 Pro Grimoire Spells** | ❌ | ✅ |
 | **Offline CNSA 2.0 Hybrid Post-Quantum Keys (`CMP-PQ1-` Ed25519 + NIST FIPS 204 ML-DSA-87)** | ❌ | ✅ |
 | **Bifrost Dual-Brain Semantic Codec (`bifrost-wire` — 70–85% Cloud Token Compression via Local GPU)** | ❌ | ✅ |
 | **Bifrost Shorthand Transpiler (`bifrost-dsl` — Zero-Token `!SM` / `!PIPE` / `!WAL` Compiler & Split-Screen TUI)** | ❌ | ✅ |
@@ -318,6 +326,7 @@ cargo test
 
 ## 🆕 What's New (`v1.2.0` — Dec 2026)
 
+- **MIT Open Core + Open-Source `cmp --operator`**: Open-source Core (`cmp`, `cmp --operator` 6-tool zero-FUSE progressive disclosure with custom TOML/stdio MCP bridging, `bifrost-neuralese`, scripts, and all 24 Free Cartridges) is licensed under the **MIT License** with unlimited personal & commercial use.
 - **Prebuilt 5-Platform Releases, `npx codememory-prime`, & `core.onboarding`**: Native SHA-256 verified archives on GitHub Releases (`Linux x86_64/aarch64`, `macOS arm64/x86_64`, `Windows x86_64`), Homebrew formula (`Formula/cmp-pro.rb`), dry-run-first `npx codememory-prime@1.2.0`, and auto-mounted `core.onboarding` for zero-friction hardware scanning and raw-MCP-to-cartridge conversion across `39` signed public cartridges (`111` tools, `527` idle `cl100k_base` tokens).
 - **Bifrost-Neuralese (`crates/bifrost-neuralese`, `src/neuralese_wire.rs`)**: Compact pure-Rust `CMP1` binary wire & IR representation for low-overhead structural context exchange with lossless fallback on nested objects.
 - **Fail-Closed Memory Integrity & Stealth Unicode Guard (`src/memory_integrity.rs`)**: Fail-closed `audit_all_memory_at` rejecting missing/`NULL` `integrity_hash` entries, full stealth Unicode tag (`U+E0001..E007F`) / isolate / Variation Selector injection detection, file HMAC manifests (`compute_file_hmac_manifest`, `diff_memory_file_manifest`), and monotonic checkpoint checks.
@@ -327,8 +336,7 @@ cargo test
 
 ## 📜 License
 
-Licensed under the **Business Source License 1.1 (BSL 1.1)**.
-* **100% Free** for personal use, hobbyists, students, open-source work, and small development teams ($\le 3$ developers AND $< \$100,000$ annual revenue).
-* Converts automatically to **Apache 2.0** after 3 years.
+- **CodeMemoryPrime Open Core (`cmp`, `cmp --operator`, `bifrost-neuralese`, scripts, and the 24 Free Cartridges)**: Licensed under the permissive **[MIT License](LICENSE)** — unlimited personal, open-source, academic, and commercial use.
+- **CodeMemoryPrime-Pro (`cmp-pro` commercial distribution)**: Adds 15 Pro cartridges, 434 Pro Grimoire spells, `bifrost-wire`/`bifrost-dsl`, autonomous daemons, and offline CNSA 2.0 hybrid post-quantum keys (`CMP-PQ1-`), licensed commercially via **[codememoryprime.com](https://codememoryprime.com)** (support: `support@codememoryprime.com`).
 
-(C) 2026 CodeMemoryPrime Contributors.
+(C) 2026 Digital Agitation / CodeMemoryPrime Contributors.

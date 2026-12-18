@@ -49,4 +49,4 @@ Adding tools is pretty straightforward:
 
 [ License Note ]
 
-CodeMemoryPrime uses the Business Source License 1.1 (BSL 1.1). Any contributions you submit will fall under the same license.
+CodeMemoryPrime is licensed under the MIT License (see LICENSE). Any contributions you submit will fall under the same license.

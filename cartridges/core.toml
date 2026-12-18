@@ -1,0 +1,54 @@
+[cartridge]
+id = "core"
+version = "1.2.0"
+summary = "Core local SQLite AST search, security audit, and bounded shell tools (MIT)"
+license = "MIT"
+trust = "signed"
+tier = "free"
+
+[triggers]
+files = ["Cargo.toml", "package.json", ".git"]
+intents = ["memory", "search", "audit", "ast", "preflight"]
+
+[instructions]
+rules = [
+  "Prefer cmp_search over reading full files sequentially.",
+  "Use op_read for read-only inspections and op_exec for mutating actions.",
+  "Bound shell logs with execute_and_bound_cmd or bound_shell_output.",
+]
+docs = ["operator_quickstart.md"]
+
+[[builtin_tools]]
+name = "cmp_search"
+mode = "read"
+desc = "Sub-10ms AST/FTS5 codebase search, reverse edges & complexity radar"
+
+[[builtin_tools]]
+name = "cmp_preflight"
+mode = "read"
+desc = "Inspect SQLite health, Ollama nodes & Merkle integrity"
+
+[[builtin_tools]]
+name = "cmp_audit"
+mode = "read"
+desc = "DevSecOps secret scan, integrity verify & task ledger audit"
+
+[[builtin_tools]]
+name = "bound_shell_output"
+mode = "read"
+desc = "Strip ANSI noise & bound terminal output"
+
+[[builtin_tools]]
+name = "cmp_architect"
+mode = "exec"
+desc = "Vault verified solutions, failures, Grimoire lookups & UI audits"
+
+[[builtin_tools]]
+name = "cmp_system"
+mode = "exec"
+desc = "Save/load session handoffs, observations & model routing"
+
+[[builtin_tools]]
+name = "execute_and_bound_cmd"
+mode = "exec"
+desc = "Run shell command and bound output in Rust"

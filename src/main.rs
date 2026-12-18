@@ -492,6 +492,7 @@ fn main() {
                 println!("CodeMemoryPrime (CMP) - Unified Codebase Memory & Intelligence Engine");
                 println!("\nUsage:");
                 println!("  cmp                      Start MCP stdio JSON-RPC server (default)");
+                println!("  cmp --operator           Start 6-tool zero-FUSE Matrix Operator MCP gateway (~480-520 idle tokens)");
                 println!("  cmp --code-mode          Start 2-tool Code Mode MCP gateway (cmp_discover + cmp_batch)");
                 println!("  cmp home-audit [--json]  Read-only Home Repo cross-repo rule loading audit");
                 println!("  cmp runtime [--json]     Inspect herdr detached fleet & isolated chrome-devtools-mcp");
@@ -531,10 +532,15 @@ fn main() {
         }
     }
 
-    let code_mode = args.iter().any(|a| a == "--code-mode")
+    let operator_mode = args.iter().any(|a| a == "--operator")
         || std::env::var("CMP_MODE")
-            .map(|v| v.eq_ignore_ascii_case("code_mode"))
+            .map(|v| v.eq_ignore_ascii_case("operator"))
             .unwrap_or(false);
+    let code_mode = !operator_mode
+        && (args.iter().any(|a| a == "--code-mode")
+            || std::env::var("CMP_MODE")
+                .map(|v| v.eq_ignore_ascii_case("code_mode"))
+                .unwrap_or(false));
     let wire_arg = args
         .windows(2)
         .find(|w| w[0] == "--wire")
@@ -544,6 +550,44 @@ fn main() {
         Some("json") => false,
         Some("bnw1" | "neuralese" | "n1") => true,
         _ => code_mode,
+    };
+
+    let mut cartridge_dirs: Vec<std::path::PathBuf> = Vec::new();
+    let mut initial_mount: Option<Vec<String>> = None;
+    let mut i = 1;
+    while i < args.len() {
+        if args[i] == "--cartridge-dir" {
+            if let Some(dir) = args.get(i + 1) {
+                cartridge_dirs.push(std::path::PathBuf::from(dir));
+                i += 2;
+                continue;
+            }
+        } else if args[i] == "--mount" {
+            if let Some(list) = args.get(i + 1) {
+                let ids: Vec<String> = list
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                if !ids.is_empty() {
+                    initial_mount = Some(ids);
+                }
+                i += 2;
+                continue;
+            }
+        }
+        i += 1;
+    }
+
+    let mut operator_session = if operator_mode {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        Some(codememory_prime::operator::OperatorSession::new(
+            cwd,
+            &cartridge_dirs,
+            initial_mount,
+        ))
+    } else {
+        None
     };
 
     let stdin = io::stdin();
@@ -556,7 +600,9 @@ fn main() {
             if let Ok(req) = serde_json::from_str::<RpcRequest>(&line_str) {
                 // If the request has no 'id', it is a Notification per JSON-RPC 2.0 spec. Do NOT reply.
                 if req.id.is_none() || req.id == Some(Value::Null) {
-                    if code_mode {
+                    if let Some(ref mut op_sess) = operator_session {
+                        let _ = codememory_prime::operator::handle_operator_request(req, op_sess, &rt, wire_bnw1);
+                    } else if code_mode {
                         let _ = handle_code_mode_request(req, &rt, wire_bnw1);
                     } else {
                         let _ = handle_request(req, &rt);
@@ -565,7 +611,9 @@ fn main() {
                 }
 
                 let id = req.id.clone().unwrap_or(Value::Null);
-                let result = if code_mode {
+                let result = if let Some(ref mut op_sess) = operator_session {
+                    codememory_prime::operator::handle_operator_request(req, op_sess, &rt, wire_bnw1)
+                } else if code_mode {
                     handle_code_mode_request(req, &rt, wire_bnw1)
                 } else {
                     handle_request(req, &rt)

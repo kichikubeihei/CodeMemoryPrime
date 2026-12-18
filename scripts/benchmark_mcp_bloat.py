@@ -31,14 +31,19 @@ VERIFIED_IDLE_V1_2_0_LINT = 527
 
 
 def resolve_binary(override: str | None) -> str | None:
-    """Resolve `cmp-pro` binary path from `--bin`, PATH, or standard install dirs."""
+    """Resolve `cmp-pro` or `cmp` binary path from `--bin`, PATH, or standard install dirs."""
     if override:
         return override if Path(override).is_file() else None
     exe_suffix = ".exe" if platform.system() == "Windows" else ""
+    repo_cmp = str(Path(__file__).resolve().parent.parent / "target" / "release" / f"cmp{exe_suffix}")
     candidates = [
         shutil.which("cmp-pro"),
         str(Path.home() / ".codememory-prime" / "bin" / f"cmp-pro{exe_suffix}"),
         str(Path.home() / ".local" / "bin" / f"cmp-pro{exe_suffix}"),
+        shutil.which("cmp"),
+        repo_cmp,
+        str(Path.home() / ".codememory-prime" / "bin" / f"cmp{exe_suffix}"),
+        str(Path.home() / ".local" / "bin" / f"cmp{exe_suffix}"),
     ]
     for candidate in candidates:
         if candidate and Path(candidate).is_file():

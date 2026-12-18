@@ -359,7 +359,7 @@ pub fn check_license_key(key_str: Option<&str>) -> LicenseStatus {
                 Some(k) => k,
                 None => {
                     return LicenseStatus::FreeTier {
-                        message: "Running CodeMemoryPrime (CMP) BSL 1.1 Free Tier (Personal/Evaluation Use). For commercial team licensing, visit https://www.codememoryprime.com".to_string(),
+                        message: "Running CodeMemoryPrime (CMP) Open-Source Core (MIT). Unlimited personal & commercial use of Core; for Pro cartridges & Team licensing, visit https://www.codememoryprime.com".to_string(),
                     };
                 }
             },

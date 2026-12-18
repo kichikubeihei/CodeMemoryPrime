@@ -6,7 +6,7 @@ pub fn list_schemas() -> Vec<Value> {
     vec![
         json!({
             "name": "project_health",
-            "description": "Performs system health check: DB location & size, Ollama connection status, BSL 1.1 license status, and indexed project stats.",
+            "description": "Performs system health check: DB location & size, Ollama connection status, license status, and indexed project stats.",
             "inputSchema": { "type": "object", "properties": {} }
         }),
         json!({

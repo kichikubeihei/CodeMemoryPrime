@@ -230,6 +230,7 @@ dependencies = [
  "sha2",
  "tiktoken-rs",
  "tokio",
+ "toml",
  "tracing",
  "tracing-subscriber",
  "uuid",
