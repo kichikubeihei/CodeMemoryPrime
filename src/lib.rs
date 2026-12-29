@@ -53,6 +53,7 @@ pub use bifrost_neuralese;
 pub mod neuralese_wire;
 pub mod operator;
 pub mod pyramid_memory;
+pub mod broken_pipe;
 
 pub fn get_home_dir() -> String {
     if let Ok(home) = std::env::var("HOME") {

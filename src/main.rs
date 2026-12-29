@@ -320,7 +320,9 @@ fn run_home_audit(workspace: &str, json_mode: bool) {
     });
 
     if json_mode {
-        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+        codememory_prime::broken_pipe::write_stdout_line(
+            &serde_json::to_string_pretty(&report).unwrap_or_default(),
+        );
     } else {
         println!("=== Sovereign Home Repo Instruction Audit ===");
         println!("Workspace:             {}", ws.display());
@@ -399,7 +401,9 @@ fn run_runtime_audit(json_mode: bool) {
     });
 
     if json_mode {
-        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+        codememory_prime::broken_pipe::write_stdout_line(
+            &serde_json::to_string_pretty(&report).unwrap_or_default(),
+        );
     } else {
         println!("=== Sovereign Runtime Interop (herdr + chrome-devtools-mcp) ===");
         println!("Herdr Installed / Running: {} / {}", report["herdr"]["installed"], report["herdr"]["server_running"]);
@@ -408,6 +412,7 @@ fn run_runtime_audit(json_mode: bool) {
 }
 
 fn main() {
+    codememory_prime::broken_pipe::install_broken_pipe_guard();
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .with_ansi(false)
